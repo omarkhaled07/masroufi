@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -26,6 +27,9 @@ class MasroufiApp extends StatelessWidget {
       ],
       supportedLocales: const [Locale('ar'), Locale('en')],
       localeResolutionCallback: (locale, supported) {
+        // Lets a browser preview force a language with ?lang=en.
+        final forced = Uri.base.queryParameters['lang'];
+        if (forced == 'en' || forced == 'ar') return Locale(forced!);
         if (locale?.languageCode == 'en') return const Locale('en');
         return const Locale('ar');
       },
@@ -59,7 +63,12 @@ class _BudgetHomeState extends State<BudgetHome> {
   void initState() {
     super.initState();
     _store.load().then((_) {
-      if (mounted) _syncWidget();
+      if (!mounted) return;
+      _syncWidget();
+      // Browser preview only: ?sheet=1 opens the quick-add sheet for review.
+      if (kIsWeb && Uri.base.queryParameters['sheet'] == '1') {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openQuickAdd());
+      }
     });
     _store.addListener(() {
       if (mounted) setState(() {});
