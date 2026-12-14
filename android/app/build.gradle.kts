@@ -41,7 +41,10 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
-            // R8 keeps a lot of heap alive; this build machine has 2 GB total.
+            // Shrinking is off on purpose: with no device here to run the build
+            // on, a shrunk APK could lose reflection-based Firebase classes and
+            // fail at sign-in with nobody the wiser. Revisit once there is a
+            // device to test on.
             isMinifyEnabled = false
             isShrinkResources = false
         }
