@@ -161,6 +161,14 @@ class Sync implements Session {
       final monthData = data.monthFor(m.id);
       final salary = (m.data()['salary'] as num?)?.toDouble();
       if (salary != null) monthData.salary = salary;
+      final splitDocs = await m.reference.collection('splits').get();
+      for (final sp in splitDocs.docs) {
+        final raw = (sp.data()['items'] as List?) ?? const [];
+        if (raw.isEmpty) continue;
+        monthData.splits[sp.id] = raw
+            .map((i) => Item.fromJson(Map<String, dynamic>.from(i as Map)))
+            .toList();
+      }
       final exps = await m.reference.collection('expenses').get();
       for (final e in exps.docs) {
         final j = e.data();
@@ -233,6 +241,20 @@ class Sync implements Session {
     );
     for (final key in store.data.months.keys) {
       _subs.add(
+        _house.collection('months').doc(key).collection('splits').snapshots().listen(
+          (snap) {
+            final monthData = store.data.monthFor(key);
+            for (final doc in snap.docs) {
+              final raw = (doc.data()['items'] as List?) ?? const [];
+              monthData.splits[doc.id] = raw
+                  .map((i) => Item.fromJson(Map<String, dynamic>.from(i as Map)))
+                  .toList();
+            }
+            store.notifyExternalChange();
+          },
+        ),
+      );
+      _subs.add(
         _house.collection('months').doc(key).collection('expenses').snapshots().listen(
           (snap) {
             if (_applyingRemote) return;
@@ -299,6 +321,25 @@ class Sync implements Session {
       await _house.collection('categories').doc(c.id).set(_catMap(c), SetOptions(merge: true));
     } catch (err) {
       debugPrint('push category failed: $err');
+    }
+  }
+
+  /// The named lines for one category in one month.
+  Future<void> pushSplit(String month, String categoryId, List<Item> items) async {
+    if (!isLinked) return;
+    final ref = _house.collection('months').doc(month).collection('splits').doc(categoryId);
+    try {
+      if (items.isEmpty) {
+        await ref.delete();
+      } else {
+        await ref.set({
+          'items': items
+              .map((i) => {'id': i.id, 'name': i.name, 'amount': i.amount})
+              .toList(),
+        });
+      }
+    } catch (err) {
+      debugPrint('push split failed: $err');
     }
   }
 

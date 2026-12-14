@@ -85,6 +85,7 @@ class Store extends ChangeNotifier {
     required DateTime date,
     String note = '',
     String by = '',
+    String? itemId,
   }) async {
     final key = monthKey(date);
     final expense = Expense(
@@ -94,6 +95,7 @@ class Store extends ChangeNotifier {
       date: date,
       note: note,
       by: by,
+      itemId: itemId,
     );
     _data!.monthFor(key).expenses.add(expense);
     notifyListeners();
@@ -107,6 +109,39 @@ class Store extends ChangeNotifier {
     m.expenses.removeWhere((e) => e.id == expenseId);
     notifyListeners();
     await _persist();
+  }
+
+  /// Replaces the named lines for one category in one month.
+  Future<void> saveSplit(
+    String monthKeyValue,
+    String categoryId,
+    List<Item> items,
+  ) async {
+    final month = _data!.monthFor(monthKeyValue);
+    if (items.isEmpty) {
+      month.splits.remove(categoryId);
+    } else {
+      month.splits[categoryId] = items;
+    }
+    notifyListeners();
+    await _persist();
+    await sync?.pushSplit(monthKeyValue, categoryId, items);
+  }
+
+  /// Copies last month's lines for this category, keeping their ids so each
+  /// line keeps its own history.
+  Future<void> copySplitFromPrevious(
+    String monthKeyValue,
+    String categoryId,
+  ) async {
+    final previous = _data!.months[shiftMonth(monthKeyValue, -1)];
+    final items = previous?.splits[categoryId];
+    if (items == null || items.isEmpty) return;
+    await saveSplit(
+      monthKeyValue,
+      categoryId,
+      items.map((i) => Item(id: i.id, name: i.name, amount: i.amount)).toList(),
+    );
   }
 
   Future<void> setSalary(String monthKeyValue, double amount) async {
@@ -213,6 +248,11 @@ class Store extends ChangeNotifier {
         date: monthStart(prev).add(const Duration(days: 22)),
       ),
     ]);
+    d.monthFor(key).splits['bills'] = [
+      Item(id: 'b-net', name: 'نت', amount: 900),
+      Item(id: 'b-power', name: 'كهربا', amount: 700),
+      Item(id: 'b-gas', name: 'غاز', amount: 400),
+    ];
     d.monthFor(key).expenses.addAll([
       Expense(
         id: 'e1',
@@ -237,6 +277,7 @@ class Store extends ChangeNotifier {
         date: now.subtract(const Duration(days: 2)),
         note: 'نت',
         by: 'عمر',
+        itemId: 'b-net',
       ),
     ]);
     return d;

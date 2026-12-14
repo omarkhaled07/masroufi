@@ -77,6 +77,7 @@ class PreviewApp extends StatelessWidget {
         settings: q['screen'] == 'settings',
         auth: q['screen'] == 'auth',
         gate: q['screen'] == 'gate',
+        items: q['screen'] == 'items',
       ),
     );
   }
@@ -89,6 +90,7 @@ class _PreviewHost extends StatefulWidget {
     required this.settings,
     required this.auth,
     required this.gate,
+    required this.items,
   });
 
   final Design design;
@@ -96,6 +98,7 @@ class _PreviewHost extends StatefulWidget {
   final bool settings;
   final bool auth;
   final bool gate;
+  final bool items;
 
   @override
   State<_PreviewHost> createState() => _PreviewHostState();
@@ -134,6 +137,13 @@ class _PreviewHostState extends State<_PreviewHost> {
         store: _store,
         sync: PreviewSession(signedIn: true),
         onLinked: () {},
+      );
+    }
+    if (widget.items) {
+      return CategoryScreen(
+        store: _store,
+        month: monthKey(DateTime.now()),
+        categoryId: 'bills',
       );
     }
     if (widget.settings) {

@@ -54,6 +54,23 @@ class Category {
   );
 }
 
+/// A named line inside a category for one month: "internet 200".
+class Item {
+  Item({required this.id, required this.name, required this.amount});
+
+  String id;
+  String name;
+  double amount;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'amount': amount};
+
+  static Item fromJson(Map<String, dynamic> j) => Item(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    amount: (j['amount'] as num?)?.toDouble() ?? 0,
+  );
+}
+
 class Expense {
   Expense({
     required this.id,
@@ -62,10 +79,15 @@ class Expense {
     required this.date,
     this.note = '',
     this.by = '',
+    this.itemId,
   });
 
   String id;
   String categoryId;
+
+  /// The item inside the category this was spent on, or null for the category
+  /// itself.
+  String? itemId;
   double amount;
   DateTime date;
   String note;
@@ -80,6 +102,7 @@ class Expense {
     'date': date.toIso8601String(),
     'note': note,
     'by': by,
+    'item': itemId,
   };
 
   static Expense fromJson(Map<String, dynamic> j) => Expense(
@@ -89,27 +112,43 @@ class Expense {
     date: DateTime.tryParse(j['date'] as String? ?? '') ?? DateTime.now(),
     note: j['note'] as String? ?? '',
     by: j['by'] as String? ?? '',
+    itemId: j['item'] as String?,
   );
 }
 
 class MonthData {
-  MonthData({this.salary, List<Expense>? expenses})
-    : expenses = expenses ?? <Expense>[];
+  MonthData({this.salary, List<Expense>? expenses, Map<String, List<Item>>? splits})
+    : expenses = expenses ?? <Expense>[],
+      splits = splits ?? <String, List<Item>>{};
 
   double? salary;
   List<Expense> expenses;
 
+  /// Category id -> the named lines it was split into this month.
+  Map<String, List<Item>> splits;
+
   Map<String, dynamic> toJson() => {
     'salary': salary,
     'expenses': expenses.map((e) => e.toJson()).toList(),
+    'splits': splits.map((k, v) => MapEntry(k, v.map((i) => i.toJson()).toList())),
   };
 
-  static MonthData fromJson(Map<String, dynamic> j) => MonthData(
-    salary: (j['salary'] as num?)?.toDouble(),
-    expenses: ((j['expenses'] as List?) ?? const [])
-        .map((e) => Expense.fromJson(e as Map<String, dynamic>))
-        .toList(),
-  );
+  static MonthData fromJson(Map<String, dynamic> j) {
+    final splits = <String, List<Item>>{};
+    final raw = (j['splits'] as Map?) ?? const {};
+    raw.forEach((k, v) {
+      splits[k as String] = ((v as List?) ?? const [])
+          .map((i) => Item.fromJson(i as Map<String, dynamic>))
+          .toList();
+    });
+    return MonthData(
+      salary: (j['salary'] as num?)?.toDouble(),
+      expenses: ((j['expenses'] as List?) ?? const [])
+          .map((e) => Expense.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      splits: splits,
+    );
+  }
 }
 
 class BudgetData {
@@ -194,16 +233,35 @@ class BudgetData {
   }
 }
 
+/// One named line inside a category, with what it has spent and what it was
+/// left with last month. The carried figure is for information only: money
+/// rolls over at category level, never twice.
+class ItemRow {
+  ItemRow({required this.item, required this.spent, required this.carried});
+
+  final Item item;
+  final double spent;
+  final double carried;
+
+  double get amount => item.amount;
+  double get left => item.amount - spent;
+  bool get overspent => left < 0;
+}
+
 class CategoryRow {
   CategoryRow({
     required this.category,
     required this.base,
     required this.carried,
     required this.spent,
+    this.items = const [],
   });
 
   final Category category;
   final double base;
+
+  /// The named lines this category was split into this month.
+  final List<ItemRow> items;
 
   /// Last month's leftover for this category: positive adds, negative subtracts.
   final double carried;
@@ -212,6 +270,22 @@ class CategoryRow {
   double get available => base + carried;
   double get remaining => available - spent;
   bool get overspent => remaining < 0;
+
+  bool get hasItems => items.isNotEmpty;
+
+  /// What the named lines add up to.
+  double get itemsAllocated =>
+      items.fold(0.0, (sum, i) => sum + i.amount);
+
+  /// What is not spoken for by a line. Negative means the split overruns the
+  /// category, and the screen shows it in red rather than allowing it quietly.
+  double get unallocated => available - itemsAllocated;
+  bool get overAllocated => unallocated < 0;
+
+  double get itemsSpent => items.fold(0.0, (sum, i) => sum + i.spent);
+
+  /// Spending on the category that was not tagged to a line.
+  double get untaggedSpent => spent - itemsSpent;
 }
 
 class MonthView {
@@ -268,6 +342,35 @@ MonthView computeMonth(BudgetData data, String key) {
     steps++;
   }
 
+  final previousKey = shiftMonth(key, -1);
+  final previous = data.months[previousKey];
+
+  List<ItemRow> itemRowsFor(Category c) {
+    final items = data.months[key]?.splits[c.id] ?? const <Item>[];
+    if (items.isEmpty) return const [];
+    return items.map((item) {
+      var spent = 0.0;
+      for (final e in data.months[key]?.expenses ?? const <Expense>[]) {
+        if (e.categoryId == c.id && e.itemId == item.id) spent += e.amount;
+      }
+      // What this same line was left with last month, shown for information.
+      var carried = 0.0;
+      final previousItem = previous?.splits[c.id]
+          ?.where((i) => i.id == item.id)
+          .firstOrNull;
+      if (previousItem != null) {
+        var previousSpent = 0.0;
+        for (final e in previous?.expenses ?? const <Expense>[]) {
+          if (e.categoryId == c.id && e.itemId == item.id) {
+            previousSpent += e.amount;
+          }
+        }
+        carried = previousItem.amount - previousSpent;
+      }
+      return ItemRow(item: item, spent: spent, carried: carried);
+    }).toList();
+  }
+
   final rows = active
       .map(
         (c) => CategoryRow(
@@ -275,6 +378,7 @@ MonthView computeMonth(BudgetData data, String key) {
           base: c.base,
           carried: carry[c.id] ?? 0,
           spent: data.spentIn(key, c.id),
+          items: itemRowsFor(c),
         ),
       )
       .toList();

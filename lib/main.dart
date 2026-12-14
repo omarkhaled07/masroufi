@@ -251,7 +251,23 @@ class _BudgetHomeState extends State<BudgetHome> {
           ...view.rows.map(
             (row) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: _CategoryCard(row: row, s: s),
+              child: _CategoryCard(
+                row: row,
+                s: s,
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CategoryScreen(
+                        store: _store,
+                        month: _month,
+                        categoryId: row.category.id,
+                      ),
+                    ),
+                  );
+                  if (mounted) setState(() {});
+                  _syncWidget();
+                },
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -488,10 +504,11 @@ class _Stat extends StatelessWidget {
 }
 
 class _CategoryCard extends StatelessWidget {
-  const _CategoryCard({required this.row, required this.s});
+  const _CategoryCard({required this.row, required this.s, this.onTap});
 
   final CategoryRow row;
   final S s;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -502,73 +519,90 @@ class _CategoryCard extends StatelessWidget {
     final over = row.overspent;
 
     return Card(
-      child: Padding(
-        padding: Theme.of(context).cardTheme.shape == null
-            ? const EdgeInsets.fromLTRB(14, 12, 14, 12)
-            : const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    categoryName(row.category, s),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      categoryName(row.category, s),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                Text(
-                  '${formatAmount(row.remaining)} ${s.currency()}',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: over ? scheme.error : scheme.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 6,
-                backgroundColor: scheme.surfaceContainerHighest,
-                color: over ? scheme.error : scheme.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Text(
-                  '${s.t('available')} ${formatAmount(row.available)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).hintColor,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '${s.t('spent')} ${formatAmount(row.spent)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).hintColor,
-                  ),
-                ),
-                const Spacer(),
-                if (row.carried != 0)
                   Text(
-                    '${s.t('carried')} ${formatAmount(row.carried)}',
+                    '${formatAmount(row.remaining)} ${s.currency()}',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: over ? scheme.error : scheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 6,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  color: over ? scheme.error : scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
+                    '${s.t('available')} ${formatAmount(row.available)}',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: row.carried < 0 ? scheme.error : scheme.primary,
+                      color: Theme.of(context).hintColor,
                     ),
                   ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 10),
+                  Text(
+                    '${s.t('spent')} ${formatAmount(row.spent)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).hintColor,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (row.carried != 0)
+                    Text(
+                      '${s.t('carried')} ${formatAmount(row.carried)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: row.carried < 0 ? scheme.error : scheme.primary,
+                      ),
+                    ),
+                  if (row.hasItems) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '${row.items.length} ${s.t('itemsHint')}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                  Icon(
+                    s.isArabic ? Icons.chevron_left : Icons.chevron_right,
+                    size: 18,
+                    color: Theme.of(context).hintColor,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -675,6 +709,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   final TextEditingController _amount = TextEditingController();
   final TextEditingController _note = TextEditingController();
   String? _categoryId;
+  String? _itemId;
   late DateTime _date = DateTime.now();
   String? _error;
 
@@ -708,6 +743,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
       amount: value,
       date: _date,
       note: _note.text.trim(),
+      itemId: _itemId,
     );
     if (mounted) Navigator.pop(context, true);
   }
@@ -745,12 +781,54 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                       ),
                     ),
                     selected: _categoryId == r.category.id,
-                    onSelected: (_) =>
-                        setState(() => _categoryId = r.category.id),
+                    onSelected: (_) => setState(() {
+                      _categoryId = r.category.id;
+                      _itemId = null;
+                    }),
                   ),
                 )
                 .toList(),
           ),
+          if (rows
+              .where((r) => r.category.id == _categoryId)
+              .firstOrNull
+              ?.hasItems ==
+              true) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(
+                    s.t('noItem'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  selected: _itemId == null,
+                  onSelected: (_) => setState(() => _itemId = null),
+                ),
+                ...rows
+                    .firstWhere((r) => r.category.id == _categoryId)
+                    .items
+                    .map(
+                      (ir) => ChoiceChip(
+                        label: Text(
+                          ir.item.name,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        selected: _itemId == ir.item.id,
+                        onSelected: (_) =>
+                            setState(() => _itemId = ir.item.id),
+                      ),
+                    ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _amount,
@@ -1059,6 +1137,309 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// One category, split into named lines: internet 200, electricity 100.
+class CategoryScreen extends StatefulWidget {
+  const CategoryScreen({
+    super.key,
+    required this.store,
+    required this.month,
+    required this.categoryId,
+  });
+
+  final Store store;
+  final String month;
+  final String categoryId;
+
+  @override
+  State<CategoryScreen> createState() => _CategoryScreenState();
+}
+
+class _CategoryScreenState extends State<CategoryScreen> {
+  Store get store => widget.store;
+
+  CategoryRow get _row => store
+      .viewFor(widget.month)
+      .rows
+      .firstWhere((r) => r.category.id == widget.categoryId);
+
+  Future<void> _editItem(S s, {ItemRow? existing}) async {
+    final nameController = TextEditingController(text: existing?.item.name ?? '');
+    final amountController = TextEditingController(
+      text: existing == null ? '' : formatAmount(existing.item.amount),
+    );
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null ? s.t('addItem') : s.t('edit')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: s.t('itemName'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amountController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              decoration: InputDecoration(
+                labelText: s.t('itemAmount'),
+                suffixText: s.currency(),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (existing != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'delete'),
+              child: Text(s.t('delete')),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'save'),
+            child: Text(s.t('save')),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    final current = [..._row.items.map((i) => i.item)];
+    if (result == 'delete' && existing != null) {
+      current.removeWhere((i) => i.id == existing.item.id);
+    } else if (result == 'save') {
+      final name = nameController.text.trim();
+      final amount =
+          double.tryParse(amountController.text.replaceAll(',', '')) ?? 0;
+      if (name.isEmpty) return;
+      if (existing == null) {
+        current.add(Item(id: newId(), name: name, amount: amount));
+      } else {
+        existing.item
+          ..name = name
+          ..amount = amount;
+      }
+    }
+    await store.saveSplit(widget.month, widget.categoryId, current);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final row = _row;
+    final previousHasSplit =
+        (store.data.months[shiftMonth(widget.month, -1)]?.splits[widget.categoryId]
+                    ?.isNotEmpty ??
+                false) &&
+            !row.hasItems;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(categoryName(row.category, s))),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _editItem(s),
+        icon: const Icon(Icons.add),
+        label: Text(s.t('addItem')),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+        children: [
+          Card(
+            color: scheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      _Stat(
+                        label: s.t('available'),
+                        value: row.available,
+                        s: s,
+                      ),
+                      _Stat(label: s.t('spent'), value: row.spent, s: s),
+                      _Stat(
+                        label: s.t('remaining'),
+                        value: row.remaining,
+                        s: s,
+                        emphasise: true,
+                      ),
+                    ],
+                  ),
+                  if (row.carried != 0) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      '${s.t('carriedFromPrev')}: '
+                      '${formatAmount(row.carried)} ${s.currency()}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onPrimaryContainer.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (row.items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  s.t('noItems'),
+                  style: TextStyle(color: Theme.of(context).hintColor),
+                ),
+              ),
+            )
+          else ...[
+            ...row.items.map(
+              (ir) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  onTap: () => _editItem(s, existing: ir),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ir.item.name,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${formatAmount(ir.left)} ${s.currency()}',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: ir.overspent
+                                        ? scheme.error
+                                        : scheme.primary,
+                                  ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Text(
+                              '${s.t('itemAmount')} ${formatAmount(ir.amount)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).hintColor,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              '${s.t('itemSpent')} ${formatAmount(ir.spent)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).hintColor,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (ir.carried != 0)
+                              Text(
+                                '${s.t('carried')} ${formatAmount(ir.carried)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: ir.carried < 0
+                                      ? scheme.error
+                                      : scheme.primary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              color: row.overAllocated
+                  ? scheme.error.withValues(alpha: 0.12)
+                  : Theme.of(context).cardColor,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        row.overAllocated
+                            ? s.t('overAllocated')
+                            : s.t('unallocated'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: row.overAllocated ? scheme.error : null,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${formatAmount(row.unallocated)} ${s.currency()}',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: row.overAllocated ? scheme.error : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (row.untaggedSpent != 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
+                child: Text(
+                  '${s.t('untagged')}: '
+                  '${formatAmount(row.untaggedSpent)} ${s.currency()}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).hintColor,
+                  ),
+                ),
+              ),
+          ],
+          if (previousHasSplit)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await store.copySplitFromPrevious(
+                    widget.month,
+                    widget.categoryId,
+                  );
+                  if (mounted) setState(() {});
+                },
+                icon: const Icon(Icons.content_copy, size: 18),
+                label: Text(s.t('copyLastMonth')),
+              ),
+            ),
         ],
       ),
     );
