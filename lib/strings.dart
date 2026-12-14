@@ -65,6 +65,25 @@ const Map<String, List<String>> _t = {
   'seed_rent': ['إيجار', 'Rent'],
   'seed_personal': ['شخصي', 'Personal'],
   'seed_emergency': ['طوارئ', 'Emergency'],
+  'signInTitle': ['سجل دخول عشان تتزامن الميزانية', 'Sign in to sync the budget'],
+  'email': ['البريد الإلكتروني', 'Email'],
+  'password': ['كلمة السر', 'Password'],
+  'signIn': ['دخول', 'Sign in'],
+  'createAccount': ['إنشاء حساب', 'Create account'],
+  'haveAccount': ['عندي حساب بالفعل', 'I already have an account'],
+  'needAccount': ['معنديش حساب، أنشئ واحد', 'No account, create one'],
+  'householdTitle': ['ميزانية البيت', 'The household budget'],
+  'householdBody': [
+    'اعمل ميزانية جديدة، أو ادخل بكود الميزانية اللي الطرف التاني بعتهولك.',
+    'Start a new budget, or join with the code the other person sent you.',
+  ],
+  'createHousehold': ['اعمل ميزانية جديدة', 'Start a new budget'],
+  'joinCode': ['كود الميزانية', 'Budget code'],
+  'join': ['انضم', 'Join'],
+  'shareCode': ['ابعت الكود ده للطرف التاني عشان ينضم', 'Send this code to the other person to join'],
+  'signOut': ['تسجيل خروج', 'Sign out'],
+  'synced': ['متزامن', 'Synced'],
+  'localOnlyMode': ['على التليفون بس', 'This phone only'],
 };
 
 const List<String> _arMonths = [

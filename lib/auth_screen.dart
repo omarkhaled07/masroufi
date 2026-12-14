@@ -1,0 +1,217 @@
+import 'package:flutter/material.dart';
+
+import 'store.dart';
+import 'strings.dart';
+import 'sync.dart';
+
+/// Sign-in and household setup, in Arabic first like the rest of the app.
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key, required this.store, required this.sync});
+
+  final Store store;
+  final Sync sync;
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _busy = false;
+  String? _error;
+  String? _household;
+  bool _checked = false;
+  final TextEditingController _email = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  final TextEditingController _code = TextEditingController();
+  bool _signUp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lookUp();
+  }
+
+  Future<void> _lookUp() async {
+    if (widget.sync.user == null) {
+      setState(() => _checked = true);
+      return;
+    }
+    final id = await widget.sync.findHousehold();
+    if (!mounted) return;
+    setState(() {
+      _household = id;
+      _checked = true;
+    });
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } catch (e) {
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+
+    if (!_checked) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (widget.sync.user == null) {
+      return _shell(
+        s,
+        title: s.t('signInTitle'),
+        children: [
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: s.t('email'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: s.t('password'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                    if (_signUp) {
+                      await widget.sync.signUp(_email.text.trim(), _password.text);
+                    } else {
+                      await widget.sync.signIn(_email.text.trim(), _password.text);
+                    }
+                    await _lookUp();
+                  }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(_signUp ? s.t('createAccount') : s.t('signIn')),
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _signUp = !_signUp),
+            child: Text(_signUp ? s.t('haveAccount') : s.t('needAccount')),
+          ),
+        ],
+      );
+    }
+
+    if (_household == null) {
+      return _shell(
+        s,
+        title: s.t('householdTitle'),
+        children: [
+          Text(s.t('householdBody')),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                    final id = await widget.sync.createHousehold();
+                    await widget.sync.attach();
+                    if (!mounted) return;
+                    setState(() => _household = id);
+                  }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(s.t('createHousehold')),
+            ),
+          ),
+          const SizedBox(height: 24),
+          TextField(
+            controller: _code,
+            decoration: InputDecoration(
+              labelText: s.t('joinCode'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                    await widget.sync.joinHousehold(_code.text);
+                    await widget.sync.attach();
+                    if (!mounted) return;
+                    setState(() => _household = widget.sync.householdId);
+                  }),
+            child: Text(s.t('join')),
+          ),
+        ],
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Widget _shell(S s, {required String title, required List<Widget> children}) {
+    return Scaffold(
+      appBar: AppBar(title: Text(s.t('appName'))),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 20),
+          ...children,
+          if (_error != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows the household code so the second person can join.
+class HouseholdCodeCard extends StatelessWidget {
+  const HouseholdCodeCard({super.key, required this.code, required this.s});
+
+  final String code;
+  final S s;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.t('shareCode')),
+            const SizedBox(height: 8),
+            SelectableText(
+              code,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'model.dart';
 import 'strings.dart';
+import 'sync.dart';
 
 /// Owns the budget document. Everything is held in memory and written to a
 /// single JSON file through the platform channel, so the app never needs a
@@ -16,6 +17,12 @@ class Store extends ChangeNotifier {
 
   BudgetData? _data;
   bool _loading = true;
+
+  /// Set once the app knows which household this phone belongs to.
+  Sync? sync;
+
+  /// Lets the sync layer refresh the UI when the other person changes something.
+  void notifyExternalChange() => notifyListeners();
 
   bool get loading => _loading;
   BudgetData get data => _data!;
@@ -63,18 +70,18 @@ class Store extends ChangeNotifier {
     String by = '',
   }) async {
     final key = monthKey(date);
-    _data!.monthFor(key).expenses.add(
-      Expense(
-        id: newId(),
-        categoryId: categoryId,
-        amount: amount,
-        date: date,
-        note: note,
-        by: by,
-      ),
+    final expense = Expense(
+      id: newId(),
+      categoryId: categoryId,
+      amount: amount,
+      date: date,
+      note: note,
+      by: by,
     );
+    _data!.monthFor(key).expenses.add(expense);
     notifyListeners();
     await _persist();
+    await sync?.pushExpense(key, expense);
   }
 
   Future<void> deleteExpense(String monthKeyValue, String expenseId) async {
@@ -90,6 +97,7 @@ class Store extends ChangeNotifier {
     _data!.salaryDefault = amount;
     notifyListeners();
     await _persist();
+    await sync?.pushSalary(monthKeyValue, amount);
   }
 
   Future<void> saveCategory({
@@ -98,16 +106,20 @@ class Store extends ChangeNotifier {
     required double base,
     bool keepSeed = false,
   }) async {
+    late Category saved;
     if (id == null) {
-      _data!.categories.add(Category(id: newId(), name: name, base: base));
+      saved = Category(id: newId(), name: name, base: base);
+      _data!.categories.add(saved);
     } else {
       final c = _data!.categories.firstWhere((c) => c.id == id);
       c.name = name;
       if (!keepSeed) c.seeded = false;
       c.base = base;
+      saved = c;
     }
     notifyListeners();
     await _persist();
+    await sync?.pushCategory(saved);
   }
 
   Future<void> archiveCategory(String id) async {
@@ -115,6 +127,7 @@ class Store extends ChangeNotifier {
     c.archived = true;
     notifyListeners();
     await _persist();
+    await sync?.pushCategory(c);
   }
 
   /// Pushes what the home-screen widget should show. The widget is native and

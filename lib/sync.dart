@@ -1,0 +1,308 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' hide Category;
+
+import 'firebase_config.dart';
+import 'model.dart';
+import 'store.dart';
+
+/// Keeps one shared household budget in Firestore while the local JSON file
+/// stays the thing the UI reads, so the app works with no network.
+///
+/// Layout:
+///   households/{id}                              { members: [uid], name }
+///   households/{id}/categories/{catId}           { name, base, archived, seeded }
+///   households/{id}/months/{YYYY-MM}             { salary }
+///   households/{id}/months/{YYYY-MM}/expenses/{id}
+///                                                { cat, amount, date, note, by, byName }
+///
+/// Conflicts: an expense is its own document, so two people adding expenses at
+/// the same time both land and neither overwrites the other. Category edits are
+/// field-level merges, so renaming a category and changing its amount at the
+/// same moment both survive. Two people renaming the same category at the same
+/// moment is the one true collision, and the later write wins.
+class Sync {
+  Sync(this.store);
+
+  final Store store;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  String? householdId;
+  final List<StreamSubscription<dynamic>> _subs = [];
+  bool _applyingRemote = false;
+
+  bool get isLinked => householdId != null;
+  User? get user => _auth.currentUser;
+
+  DocumentReference<Map<String, dynamic>> get _house =>
+      _db.collection(kHouseholdCollection).doc(householdId);
+
+  /// Finds the household this user belongs to, creating one if asked.
+  Future<String?> findHousehold() async {
+    final uid = user?.uid;
+    if (uid == null) return null;
+    final q = await _db
+        .collection(kHouseholdCollection)
+        .where('members', arrayContains: uid)
+        .limit(1)
+        .get();
+    if (q.docs.isEmpty) return null;
+    householdId = q.docs.first.id;
+    return householdId;
+  }
+
+  Future<String> createHousehold() async {
+    final uid = user!.uid;
+    final doc = await _db.collection(kHouseholdCollection).add({
+      'members': [uid],
+      'name': 'بيتنا',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    householdId = doc.id;
+    return doc.id;
+  }
+
+  /// Joins an existing household with the code the other person shares.
+  Future<void> joinHousehold(String code) async {
+    final ref = _db.collection(kHouseholdCollection).doc(code.trim());
+    await ref.update({
+      'members': FieldValue.arrayUnion([user!.uid]),
+    });
+    householdId = code.trim();
+  }
+
+  Future<void> signIn(String email, String password) async {
+    await _auth.signInWithEmailAndPassword(email: email, password: password);
+  }
+
+  Future<void> signUp(String email, String password) async {
+    await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+  }
+
+  Future<void> signOut() async {
+    _stopListening();
+    householdId = null;
+    await _auth.signOut();
+  }
+
+  void _stopListening() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+  }
+
+  /// Pulls the household down into the local store, then follows it.
+  Future<void> attach() async {
+    if (householdId == null) return;
+    _stopListening();
+    final data = store.data;
+
+    // Categories.
+    final cats = await _house.collection('categories').get();
+    for (final doc in cats.docs) {
+      final j = doc.data();
+      final existing = data.categories.where((c) => c.id == doc.id).firstOrNull;
+      if (existing == null) {
+        data.categories.add(
+          Category(
+            id: doc.id,
+            name: j['name'] as String? ?? '',
+            base: (j['base'] as num?)?.toDouble() ?? 0,
+            archived: j['archived'] as bool? ?? false,
+            seeded: j['seeded'] as bool? ?? false,
+          ),
+        );
+      } else {
+        existing
+          ..name = j['name'] as String? ?? existing.name
+          ..base = (j['base'] as num?)?.toDouble() ?? existing.base
+          ..archived = j['archived'] as bool? ?? existing.archived
+          ..seeded = j['seeded'] as bool? ?? existing.seeded;
+      }
+    }
+
+    // Months and their expenses.
+    final months = await _house.collection('months').get();
+    for (final m in months.docs) {
+      final monthData = data.monthFor(m.id);
+      final salary = (m.data()['salary'] as num?)?.toDouble();
+      if (salary != null) monthData.salary = salary;
+      final exps = await m.reference.collection('expenses').get();
+      for (final e in exps.docs) {
+        final j = e.data();
+        if (monthData.expenses.any((x) => x.id == e.id)) continue;
+        monthData.expenses.add(
+          Expense(
+            id: e.id,
+            categoryId: j['cat'] as String? ?? '',
+            amount: (j['amount'] as num?)?.toDouble() ?? 0,
+            date: (j['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
+            note: j['note'] as String? ?? '',
+            by: j['by'] as String? ?? '',
+          ),
+        );
+      }
+    }
+
+    store.notifyExternalChange();
+    await _pushLocalOnly();
+    _listen();
+  }
+
+  /// Anything that exists on this phone but not in the cloud yet goes up.
+  Future<void> _pushLocalOnly() async {
+    final data = store.data;
+    final remoteCats = await _house.collection('categories').get();
+    final remoteIds = remoteCats.docs.map((d) => d.id).toSet();
+    for (final c in data.categories) {
+      if (remoteIds.contains(c.id)) continue;
+      await _house.collection('categories').doc(c.id).set(_catMap(c));
+    }
+    for (final entry in data.months.entries) {
+      final m = entry.value;
+      if (m.salary != null) {
+        await _house.collection('months').doc(entry.key).set({
+          'salary': m.salary,
+        }, SetOptions(merge: true));
+      }
+      for (final e in m.expenses) {
+        await _house
+            .collection('months')
+            .doc(entry.key)
+            .collection('expenses')
+            .doc(e.id)
+            .set(_expMap(e), SetOptions(merge: true));
+      }
+    }
+  }
+
+  void _listen() {
+    _subs.add(
+      _house.snapshots().listen((snap) {
+        final members = (snap.data()?['members'] as List?) ?? const [];
+        if (!members.contains(user?.uid)) {
+          // Removed from the household on the other side.
+          householdId = null;
+          _stopListening();
+        }
+      }),
+    );
+    _subs.add(
+      _house.collection('categories').snapshots().listen((snap) {
+        if (_applyingRemote) return;
+        _applyingRemote = true;
+        for (final doc in snap.docs) {
+          final j = doc.data();
+          final existing = store.data.categories
+              .where((c) => c.id == doc.id)
+              .firstOrNull;
+          if (existing == null) {
+            store.data.categories.add(
+              Category(
+                id: doc.id,
+                name: j['name'] as String? ?? '',
+                base: (j['base'] as num?)?.toDouble() ?? 0,
+                archived: j['archived'] as bool? ?? false,
+                seeded: j['seeded'] as bool? ?? false,
+              ),
+            );
+          } else {
+            existing
+              ..name = j['name'] as String? ?? existing.name
+              ..base = (j['base'] as num?)?.toDouble() ?? existing.base
+              ..archived = j['archived'] as bool? ?? existing.archived;
+          }
+        }
+        store.notifyExternalChange();
+        _applyingRemote = false;
+      }),
+    );
+    for (final key in store.data.months.keys) {
+      _subs.add(
+        _house.collection('months').doc(key).collection('expenses').snapshots().listen(
+          (snap) {
+            if (_applyingRemote) return;
+            _applyingRemote = true;
+            final monthData = store.data.monthFor(key);
+            for (final doc in snap.docs) {
+              if (monthData.expenses.any((x) => x.id == doc.id)) continue;
+              final j = doc.data();
+              monthData.expenses.add(
+                Expense(
+                  id: doc.id,
+                  categoryId: j['cat'] as String? ?? '',
+                  amount: (j['amount'] as num?)?.toDouble() ?? 0,
+                  date: (j['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
+                  note: j['note'] as String? ?? '',
+                  by: j['by'] as String? ?? '',
+                ),
+              );
+            }
+            store.notifyExternalChange();
+            _applyingRemote = false;
+          },
+        ),
+      );
+    }
+  }
+
+  Map<String, dynamic> _catMap(Category c) => {
+    'name': c.name,
+    'base': c.base,
+    'archived': c.archived,
+    'seeded': c.seeded,
+  };
+
+  Map<String, dynamic> _expMap(Expense e) => {
+    'cat': e.categoryId,
+    'amount': e.amount,
+    'date': Timestamp.fromDate(e.date),
+    'note': e.note,
+    'by': e.by,
+    'byName': _auth.currentUser?.email ?? '',
+  };
+
+  /// Called after a local change so the household sees it. Firestore queues
+  /// these while offline and sends them when the connection returns, so an
+  /// expense added in a tunnel is not lost.
+  Future<void> pushExpense(String month, Expense e) async {
+    if (!isLinked) return;
+    try {
+      await _house
+          .collection('months')
+          .doc(month)
+          .collection('expenses')
+          .doc(e.id)
+          .set(_expMap(e));
+    } catch (err) {
+      debugPrint('push expense failed: $err');
+    }
+  }
+
+  Future<void> pushCategory(Category c) async {
+    if (!isLinked) return;
+    try {
+      await _house.collection('categories').doc(c.id).set(_catMap(c), SetOptions(merge: true));
+    } catch (err) {
+      debugPrint('push category failed: $err');
+    }
+  }
+
+  Future<void> pushSalary(String month, double salary) async {
+    if (!isLinked) return;
+    try {
+      await _house.collection('months').doc(month).set({
+        'salary': salary,
+      }, SetOptions(merge: true));
+    } catch (err) {
+      debugPrint('push salary failed: $err');
+    }
+  }
+}

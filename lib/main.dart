@@ -1,13 +1,21 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'auth_screen.dart';
+import 'firebase_config.dart';
 import 'model.dart';
 import 'store.dart';
 import 'strings.dart';
+import 'sync.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: kIsWeb ? firebaseWebOptions : firebaseOptions(),
+  );
   runApp(const MasroufiApp());
 }
 
@@ -43,36 +51,73 @@ class MasroufiApp extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
         ),
       ),
-      home: const BudgetHome(),
+      home: const Root(),
     );
   }
 }
 
+/// Owns the store and the sync layer, and decides whether to show sign-in,
+/// household setup, or the budget itself.
+class Root extends StatefulWidget {
+  const Root({super.key});
+
+  @override
+  State<Root> createState() => _RootState();
+}
+
+class _RootState extends State<Root> {
+  late final Store _store;
+  late final Sync _sync;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = Store();
+    _sync = Sync(_store);
+    _store.sync = _sync;
+    _store.load().then((_) {
+      if (mounted) setState(() => _ready = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_sync.user == null) {
+      return AuthGate(store: _store, sync: _sync);
+    }
+    return BudgetHome(store: _store, sync: _sync);
+  }
+}
+
 class BudgetHome extends StatefulWidget {
-  const BudgetHome({super.key});
+  const BudgetHome({super.key, required this.store, required this.sync});
+
+  final Store store;
+  final Sync sync;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
 }
 
 class _BudgetHomeState extends State<BudgetHome> {
-  final Store _store = Store();
+  Store get _store => widget.store;
   late String _month = monthKey(DateTime.now());
 
   @override
   void initState() {
     super.initState();
-    _store.load().then((_) {
-      if (!mounted) return;
-      _syncWidget();
-      // Browser preview only: ?sheet=1 opens the quick-add sheet for review.
-      if (kIsWeb && Uri.base.queryParameters['sheet'] == '1') {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _openQuickAdd());
-      }
-    });
     _store.addListener(() {
       if (mounted) setState(() {});
     });
+    _syncWidget();
+    // Browser preview only: ?sheet=1 opens the quick-add sheet for review.
+    if (kIsWeb && Uri.base.queryParameters['sheet'] == '1') {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openQuickAdd());
+    }
   }
 
   void _syncWidget() {
@@ -916,10 +961,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(s.t('widgetHint')),
                   const SizedBox(height: 12),
                   Text(
-                    s.t('localOnly'),
+                    widget.store.sync?.isLinked == true
+                        ? s.t('synced')
+                        : s.t('localOnlyMode'),
                     style: TextStyle(
                       color: Colors.black.withValues(alpha: 0.6),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: () async {
+                      await widget.store.sync?.signOut();
+                      if (context.mounted) {
+                        Navigator.of(context).popUntil((r) => r.isFirst);
+                      }
+                    },
+                    child: Text(s.t('signOut')),
                   ),
                 ],
               ),
