@@ -2,6 +2,23 @@
 
 Recorded as of the first shared-budget build.
 
+## Budget periods (added Dec 15)
+
+- A period starts on a day he picks in Settings (1..28; 29-31 are clamped to 28
+  so February always has the day). 1 is the calendar month, which is the
+  default and what every older build did.
+- The period key is the "YYYY-MM" of the month the period starts in, so a
+  period starting 25 Dec 2025 is "2025-12" and covers 25 Dec to 24 Jan. Carry,
+  salary, categories and items all key off that same period.
+- Changing the start day re-buckets every expense by its own date, and moves
+  each period's salary and item splits to the period that month now starts in.
+  The same moves are applied in the household, so both phones count the same
+  days. Nothing is deleted; two old buckets landing on one new key merge.
+- The start day lives on the household document, so both phones follow it. A
+  phone that is offline when it changes adopts it and re-pulls on reconnect.
+- Expenses are de-duplicated by id across every period, so a move in flight
+  cannot make one expense appear twice.
+
 - A household cannot be deleted, and a member cannot be removed. The security
   rules allow `delete: false` on the household document, and the only membership
   change allowed is a user adding themselves. Fine for a household of two; a gap

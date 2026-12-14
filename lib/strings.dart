@@ -99,6 +99,12 @@ const Map<String, List<String>> _t = {
   'untagged': ['على البند نفسه', 'On the category'],
   'synced': ['متزامن', 'Synced'],
   'localOnlyMode': ['على التليفون بس', 'This phone only'],
+  'periodStart': ['الشهر يبدأ يوم', 'Month starts on'],
+  'periodStartHint': [
+    'من اليوم ده لحد اليوم اللي قبله في الشهر اللي بعده. بيتطبق على كل الشهور، وعلى الموبايلين.',
+    'From this day to the day before it next month. Applies to every period, on both phones.',
+  ],
+  'periodNow': ['الشهر الحالي', 'This period'],
 };
 
 const List<String> _arMonths = [
@@ -152,6 +158,20 @@ class S {
     final m = int.parse(parts[1]);
     final y = parts[0];
     return isArabic ? '${_arMonths[m - 1]} $y' : '${_enMonths[m - 1]} $y';
+  }
+
+  /// What a period is called on screen. A calendar month keeps the old label;
+  /// a period with its own start day shows the real dates it covers, so there
+  /// is never a question of which days are being counted.
+  String periodLabel(String key, int startDay) {
+    if (clampStartDay(startDay) <= 1) return monthLabel(key);
+    final start = periodStartDate(key, startDay);
+    final end = periodEndDate(key, startDay);
+    final months = isArabic ? _arMonths : _enMonths;
+    final a = '${start.day} ${months[start.month - 1]}';
+    final b = '${end.day} ${months[end.month - 1]}';
+    if (start.year == end.year) return '$a \u2013 $b ${end.year}';
+    return '$a ${start.year} \u2013 $b ${end.year}';
   }
 
   String currency() => isArabic ? 'ج.م' : 'EGP';

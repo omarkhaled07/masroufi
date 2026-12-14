@@ -128,11 +128,14 @@ class BudgetHome extends StatefulWidget {
 
 class _BudgetHomeState extends State<BudgetHome> {
   Store get _store => widget.store;
-  late String _month = monthKey(DateTime.now());
+  late String _month;
 
   @override
   void initState() {
     super.initState();
+    // The period today falls in, which is the calendar month until he picks
+    // his own start day.
+    _month = _store.currentKey;
     _store.addListener(() {
       if (!mounted) return;
       setState(() {});
@@ -193,7 +196,7 @@ class _BudgetHomeState extends State<BudgetHome> {
     }
 
     final view = _store.viewFor(_month);
-    final isCurrent = _month == monthKey(DateTime.now());
+    final isCurrent = _month == _store.currentKey;
 
     return Scaffold(
       appBar: AppBar(
@@ -217,12 +220,19 @@ class _BudgetHomeState extends State<BudgetHome> {
             tooltip: s.t('settings'),
             icon: const Icon(Icons.settings_outlined),
             onPressed: () async {
+              final startDayBefore = _store.periodStartDay;
               await Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => SettingsScreen(store: _store, month: _month),
                 ),
               );
-              setState(() {});
+              setState(() {
+                // Changing when a period starts moves today into a different
+                // period; show that one rather than an empty neighbour.
+                if (_store.periodStartDay != startDayBefore) {
+                  _month = _store.currentKey;
+                }
+              });
               _syncWidget();
             },
           ),
@@ -240,6 +250,7 @@ class _BudgetHomeState extends State<BudgetHome> {
             s: s,
             isRtl: isRtl,
             view: view,
+            periodStartDay: _store.periodStartDay,
             isCurrent: isCurrent,
             onPrev: () => _changeMonth(-1),
             onNext: () => _changeMonth(1),
@@ -296,7 +307,7 @@ class _BudgetHomeState extends State<BudgetHome> {
                 s: s,
                 categoryName: _nameFor(e.categoryId, s),
                 onDelete: () async {
-                  await _store.deleteExpense(monthKey(e.date), e.id);
+                  await _store.deleteExpense(_store.keyFor(e.date), e.id);
                   _syncWidget();
                 },
               ),
@@ -357,6 +368,7 @@ class _MonthHeader extends StatelessWidget {
     required this.s,
     required this.isRtl,
     required this.view,
+    required this.periodStartDay,
     required this.isCurrent,
     required this.onPrev,
     required this.onNext,
@@ -366,6 +378,7 @@ class _MonthHeader extends StatelessWidget {
   final S s;
   final bool isRtl;
   final MonthView view;
+  final int periodStartDay;
   final bool isCurrent;
   final VoidCallback onPrev;
   final VoidCallback onNext;
@@ -393,8 +406,9 @@ class _MonthHeader extends StatelessWidget {
                 Expanded(
                   child: Center(
                     child: Text(
-                      s.monthLabel(view.key),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      s.periodLabel(view.key, periodStartDay),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1084,8 +1098,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(s.t('periodStart'))),
+                      DropdownButton<int>(
+                        value: widget.store.periodStartDay,
+                        underline: const SizedBox.shrink(),
+                        items: [
+                          for (var d = 1; d <= 28; d++)
+                            DropdownMenuItem(value: d, child: Text('$d')),
+                        ],
+                        onChanged: (v) async {
+                          if (v == null) return;
+                          await widget.store.setPeriodStartDay(v);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${s.t('periodNow')}: '
+                    '${s.periodLabel(widget.store.currentKey, widget.store.periodStartDay)}',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    s.t('periodStartHint'),
+                    style: TextStyle(
+                      color: Theme.of(context).hintColor,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            color: Theme.of(context).cardColor,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text('${s.t('salaryForMonth')} · '
-                      '${s.monthLabel(widget.month)}'),
+                      '${s.periodLabel(widget.month, widget.store.periodStartDay)}'),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _salary,

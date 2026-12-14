@@ -17,6 +17,83 @@ String shiftMonth(String key, int delta) {
   return monthKey(DateTime(d.year, d.month + delta));
 }
 
+/// The day of the month a period starts on. Clamped to 1..28 so every month
+/// has that day: a start day of 30 would have no 30th in February.
+int clampStartDay(int day) => day < 1 ? 1 : (day > 28 ? 28 : day);
+
+/// The period a date belongs to, as the "YYYY-MM" key of the month the period
+/// starts in. A start day of 1 is the plain calendar month. A start day of 25
+/// means the period runs from the 25th to the 24th of the next month, and the
+/// period starting on 25 Dec 2025 is keyed "2025-12".
+String periodKeyFor(DateTime d, int startDay) {
+  final day = clampStartDay(startDay);
+  if (day <= 1 || d.day >= day) return monthKey(d);
+  return monthKey(DateTime(d.year, d.month - 1));
+}
+
+/// The first day of the period [key].
+DateTime periodStartDate(String key, int startDay) {
+  final m = monthStart(key);
+  return DateTime(m.year, m.month, clampStartDay(startDay));
+}
+
+/// The last day of the period [key], the day before the next period starts.
+DateTime periodEndDate(String key, int startDay) {
+  final start = periodStartDate(key, startDay);
+  final next = DateTime(start.year, start.month + 1, start.day);
+  return next.subtract(const Duration(days: 1));
+}
+
+/// True when [d] falls inside the period [key].
+bool inPeriod(DateTime d, String key, int startDay) =>
+    periodKeyFor(d, startDay) == key;
+
+/// One expense that has to move to another period when the start day changes.
+class ExpenseMove {
+  ExpenseMove({required this.from, required this.to, required this.expense});
+  final String from;
+  final String to;
+  final Expense expense;
+}
+
+/// One category's named lines moving to another period.
+class SplitMove {
+  SplitMove({
+    required this.from,
+    required this.to,
+    required this.categoryId,
+    required this.items,
+  });
+  final String from;
+  final String to;
+  final String categoryId;
+  final List<Item> items;
+}
+
+/// A period's salary moving with it.
+class SalaryMove {
+  SalaryMove({required this.from, required this.to, required this.amount});
+  final String from;
+  final String to;
+  final double amount;
+}
+
+/// Everything that moved, so the shared household can be moved to match.
+class Rekey {
+  Rekey({
+    this.expenses = const [],
+    this.splits = const [],
+    this.salaries = const [],
+  });
+  final List<ExpenseMove> expenses;
+  final List<SplitMove> splits;
+  final List<SalaryMove> salaries;
+
+  bool get isEmpty => expenses.isEmpty && splits.isEmpty && salaries.isEmpty;
+
+  bool get isNotEmpty => !isEmpty;
+}
+
 class Category {
   Category({
     required this.id,
@@ -156,6 +233,7 @@ class BudgetData {
     this.version = 1,
     required this.startMonth,
     this.salaryDefault = 0,
+    this.periodStartDay = 1,
     List<Category>? categories,
     Map<String, MonthData>? months,
   }) : categories = categories ?? <Category>[],
@@ -164,6 +242,10 @@ class BudgetData {
   int version;
   String startMonth;
   double salaryDefault;
+
+  /// The day of the month a budget period starts on. 1 is the calendar month,
+  /// which is what the app did before he could pick a day.
+  int periodStartDay;
   List<Category> categories;
   Map<String, MonthData> months;
 
@@ -183,6 +265,7 @@ class BudgetData {
     'version': version,
     'startMonth': startMonth,
     'salaryDefault': salaryDefault,
+    'periodStartDay': periodStartDay,
     'categories': categories.map((c) => c.toJson()).toList(),
     'months': months.map((k, v) => MapEntry(k, v.toJson())),
   };
@@ -197,6 +280,9 @@ class BudgetData {
       version: j['version'] as int? ?? 1,
       startMonth: j['startMonth'] as String? ?? monthKey(DateTime.now()),
       salaryDefault: (j['salaryDefault'] as num?)?.toDouble() ?? 0,
+      periodStartDay: clampStartDay(
+        (j['periodStartDay'] as num?)?.toInt() ?? 1,
+      ),
       categories: ((j['categories'] as List?) ?? const [])
           .map((c) => Category.fromJson(c as Map<String, dynamic>))
           .toList(),
@@ -230,6 +316,59 @@ class BudgetData {
       }
     });
     return best ?? salaryDefault;
+  }
+
+  /// Re-buckets the whole budget when the period start day changes: every
+  /// expense moves to the period its own date falls in, and each period's
+  /// salary and item splits move to the period that month now starts.
+  /// Nothing is dropped; two old buckets landing on one new key merge.
+  /// Returns what moved so the shared household can be moved to match.
+  Rekey applyPeriodStartDay(int newDay) {
+    final day = clampStartDay(newDay);
+    final oldDay = periodStartDay;
+    if (day == oldDay) return Rekey();
+
+    final out = <String, MonthData>{};
+    final expenses = <ExpenseMove>[];
+    final splits = <SplitMove>[];
+    final salaries = <SalaryMove>[];
+
+    final keys = months.keys.toList()..sort();
+    for (final key in keys) {
+      final m = months[key]!;
+      final target = periodKeyFor(periodStartDate(key, oldDay), day);
+      final bucket = out.putIfAbsent(target, () => MonthData());
+      if (m.salary != null && bucket.salary == null) {
+        bucket.salary = m.salary;
+        if (target != key) {
+          salaries.add(SalaryMove(from: key, to: target, amount: m.salary!));
+        }
+      }
+      m.splits.forEach((catId, items) {
+        if (bucket.splits.containsKey(catId)) return;
+        bucket.splits[catId] = List<Item>.from(items);
+        if (target != key) {
+          splits.add(
+            SplitMove(
+              from: key,
+              to: target,
+              categoryId: catId,
+              items: bucket.splits[catId]!,
+            ),
+          );
+        }
+      });
+      for (final e in m.expenses) {
+        final k = periodKeyFor(e.date, day);
+        out.putIfAbsent(k, () => MonthData()).expenses.add(e);
+        if (k != key) expenses.add(ExpenseMove(from: key, to: k, expense: e));
+      }
+    }
+
+    months = out;
+    startMonth = periodKeyFor(periodStartDate(startMonth, oldDay), day);
+    periodStartDay = day;
+    return Rekey(expenses: expenses, splits: splits, salaries: salaries);
   }
 }
 

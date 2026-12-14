@@ -35,9 +35,10 @@ class Store extends ChangeNotifier {
   bool get loading => _loading;
 
   /// Sample data for the design previews; never used by the shipped app.
-  factory Store.preview({String? householdCode}) {
+  factory Store.preview({String? householdCode, int startDay = 1}) {
     final s = Store();
     s._data = s._sampleData();
+    if (startDay > 1) s._data!.applyPeriodStartDay(startDay);
     s._loading = false;
     s.previewHouseholdCode = householdCode;
     return s;
@@ -79,6 +80,42 @@ class Store extends ChangeNotifier {
 
   MonthView viewFor(String key) => computeMonth(_data!, key);
 
+  /// The day a budget period starts on, 1 being the calendar month.
+  int get periodStartDay => _data?.periodStartDay ?? 1;
+
+  /// The period a date belongs to, under the household's start day.
+  String keyFor(DateTime d) => periodKeyFor(d, periodStartDay);
+
+  /// The period today falls in.
+  String get currentKey => keyFor(DateTime.now());
+
+  /// Persists without touching the network, for the sync layer.
+  Future<void> save() => _persist();
+
+  /// Changes the period start day: re-buckets this phone, then moves the same
+  /// things in the household so both phones count the same days.
+  Future<void> setPeriodStartDay(int day) async {
+    if (_data == null) return;
+    final target = clampStartDay(day);
+    if (target == _data!.periodStartDay) return;
+    final moves = _data!.applyPeriodStartDay(target);
+    notifyListeners();
+    await _persist();
+    await sync?.pushPeriodStartDay(_data!.periodStartDay);
+    if (moves.isNotEmpty) await sync?.applyMoves(moves);
+    // The listeners were following the old periods; pick up the new ones.
+    await sync?.attach();
+  }
+
+  /// Adopts the household's start day without pushing it back.
+  Future<void> adoptPeriodStartDay(int day) async {
+    if (_data == null) return;
+    if (clampStartDay(day) == _data!.periodStartDay) return;
+    _data!.applyPeriodStartDay(day);
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> addExpense({
     required String categoryId,
     required double amount,
@@ -87,7 +124,7 @@ class Store extends ChangeNotifier {
     String by = '',
     String? itemId,
   }) async {
-    final key = monthKey(date);
+    final key = keyFor(date);
     final expense = Expense(
       id: newId(),
       categoryId: categoryId,
@@ -196,7 +233,7 @@ class Store extends ChangeNotifier {
     final payload = {
       'rtl': s.isArabic ? 1 : 0,
       'title': s.t('appName'),
-      'month': s.monthLabel(view.key),
+      'month': s.periodLabel(view.key, periodStartDay),
       'totalLabel': s.t('remaining'),
       'total': '${formatAmount(view.remaining)} ${s.currency()}',
       'totalOver': view.remaining < 0 ? 1 : 0,

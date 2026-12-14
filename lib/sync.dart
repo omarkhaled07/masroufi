@@ -49,6 +49,13 @@ class Sync implements Session {
   String? householdId;
   final List<StreamSubscription<dynamic>> _subs = [];
   bool _applyingRemote = false;
+  bool _adoptingPeriod = false;
+
+  /// True when this expense is already in some period locally. Expenses carry
+  /// their own id, so this is what stops a moved expense coming back twice
+  /// while the household is being re-bucketed.
+  bool _hasExpenseId(String id) =>
+      store.data.months.values.any((m) => m.expenses.any((e) => e.id == id));
 
   bool get isLinked => householdId != null;
 
@@ -131,6 +138,16 @@ class Sync implements Session {
     _stopListening();
     final data = store.data;
 
+    // The household decides when a period starts. Adopt it before pulling the
+    // months, so this phone buckets the same days as the other one.
+    try {
+      final house = await _house.get();
+      final remoteDay = (house.data()?['periodStartDay'] as num?)?.toInt();
+      if (remoteDay != null) await store.adoptPeriodStartDay(remoteDay);
+    } catch (err) {
+      debugPrint('period start day read failed: $err');
+    }
+
     // Categories.
     final cats = await _house.collection('categories').get();
     for (final doc in cats.docs) {
@@ -172,7 +189,7 @@ class Sync implements Session {
       final exps = await m.reference.collection('expenses').get();
       for (final e in exps.docs) {
         final j = e.data();
-        if (monthData.expenses.any((x) => x.id == e.id)) continue;
+        if (_hasExpenseId(e.id)) continue;
         monthData.expenses.add(
           Expense(
             id: e.id,
@@ -200,12 +217,28 @@ class Sync implements Session {
 
   void _listen() {
     _subs.add(
-      _house.snapshots().listen((snap) {
-        final members = (snap.data()?['members'] as List?) ?? const [];
+      _house.snapshots().listen((snap) async {
+        final data = snap.data();
+        final members = (data?['members'] as List?) ?? const [];
         if (!members.contains(user?.uid)) {
           // Removed from the household on the other side.
           householdId = null;
           _stopListening();
+          return;
+        }
+        // The other phone changed when a period starts: adopt it and pull
+        // again, so both phones count the same days.
+        final remoteDay = (data?['periodStartDay'] as num?)?.toInt();
+        if (remoteDay == null || _adoptingPeriod) return;
+        if (clampStartDay(remoteDay) == store.periodStartDay) return;
+        _adoptingPeriod = true;
+        try {
+          await store.adoptPeriodStartDay(remoteDay);
+          await attach();
+        } catch (err) {
+          debugPrint('adopting the period start day failed: $err');
+        } finally {
+          _adoptingPeriod = false;
         }
       }),
     );
@@ -261,7 +294,7 @@ class Sync implements Session {
             _applyingRemote = true;
             final monthData = store.data.monthFor(key);
             for (final doc in snap.docs) {
-              if (monthData.expenses.any((x) => x.id == doc.id)) continue;
+              if (_hasExpenseId(doc.id)) continue;
               final j = doc.data();
               monthData.expenses.add(
                 Expense(
@@ -351,6 +384,80 @@ class Sync implements Session {
       }, SetOptions(merge: true));
     } catch (err) {
       debugPrint('push salary failed: $err');
+    }
+  }
+
+  /// The day a period starts on is a household setting: both phones have to
+  /// count the same days or they would file the same expense in different
+  /// periods.
+  Future<void> pushPeriodStartDay(int day) async {
+    if (!isLinked) return;
+    try {
+      await _house.set({'periodStartDay': day}, SetOptions(merge: true));
+    } catch (err) {
+      debugPrint('push period start day failed: $err');
+    }
+  }
+
+  /// Mirrors a re-bucket in the household: everything that moved to a new
+  /// period is written there and removed from the old one.
+  Future<void> applyMoves(Rekey moves) async {
+    if (!isLinked) return;
+    for (final m in moves.salaries) {
+      try {
+        await _house
+            .collection('months')
+            .doc(m.to)
+            .set({'salary': m.amount}, SetOptions(merge: true));
+        if (!store.data.months.containsKey(m.from)) {
+          await _house
+              .collection('months')
+              .doc(m.from)
+              .set({'salary': FieldValue.delete()}, SetOptions(merge: true));
+        }
+      } catch (err) {
+        debugPrint('move salary failed: $err');
+      }
+    }
+    for (final m in moves.splits) {
+      try {
+        await _house
+            .collection('months')
+            .doc(m.to)
+            .collection('splits')
+            .doc(m.categoryId)
+            .set({
+              'items': m.items
+                  .map((i) => {'id': i.id, 'name': i.name, 'amount': i.amount})
+                  .toList(),
+            });
+        await _house
+            .collection('months')
+            .doc(m.from)
+            .collection('splits')
+            .doc(m.categoryId)
+            .delete();
+      } catch (err) {
+        debugPrint('move split failed: $err');
+      }
+    }
+    for (final m in moves.expenses) {
+      try {
+        await _house
+            .collection('months')
+            .doc(m.to)
+            .collection('expenses')
+            .doc(m.expense.id)
+            .set(_expMap(m.expense));
+        await _house
+            .collection('months')
+            .doc(m.from)
+            .collection('expenses')
+            .doc(m.expense.id)
+            .delete();
+      } catch (err) {
+        debugPrint('move expense failed: $err');
+      }
     }
   }
 }

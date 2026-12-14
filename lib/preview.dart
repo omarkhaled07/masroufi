@@ -4,7 +4,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'auth_screen.dart';
 import 'design.dart';
 import 'main.dart';
-import 'model.dart';
 import 'store.dart';
 import 'sync.dart';
 
@@ -73,6 +72,7 @@ class PreviewApp extends StatelessWidget {
       supportedLocales: const [Locale('ar'), Locale('en')],
       home: _PreviewHost(
         design: design,
+        startDay: int.tryParse(q['start'] ?? '') ?? 1,
         sheet: q['screen'] == 'sheet',
         settings: q['screen'] == 'settings',
         auth: q['screen'] == 'auth',
@@ -86,6 +86,7 @@ class PreviewApp extends StatelessWidget {
 class _PreviewHost extends StatefulWidget {
   const _PreviewHost({
     required this.design,
+    required this.startDay,
     required this.sheet,
     required this.settings,
     required this.auth,
@@ -94,6 +95,7 @@ class _PreviewHost extends StatefulWidget {
   });
 
   final Design design;
+  final int startDay;
   final bool sheet;
   final bool settings;
   final bool auth;
@@ -105,14 +107,17 @@ class _PreviewHost extends StatefulWidget {
 }
 
 class _PreviewHostState extends State<_PreviewHost> {
-  late final Store _store = Store.preview(householdCode: 'hh-7f3k9m2q');
+  late final Store _store = Store.preview(
+    householdCode: 'hh-7f3k9m2q',
+    startDay: widget.startDay,
+  );
 
   @override
   void initState() {
     super.initState();
     if (widget.sheet) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final month = monthKey(DateTime.now());
+        final month = _store.currentKey;
         showModalBottomSheet<bool>(
           context: context,
           isScrollControlled: true,
@@ -146,12 +151,12 @@ class _PreviewHostState extends State<_PreviewHost> {
     if (widget.items) {
       return CategoryScreen(
         store: _store,
-        month: monthKey(DateTime.now()),
+        month: _store.currentKey,
         categoryId: 'bills',
       );
     }
     if (widget.settings) {
-      return SettingsScreen(store: _store, month: monthKey(DateTime.now()));
+      return SettingsScreen(store: _store, month: _store.currentKey);
     }
     return BudgetHome(store: _store);
   }
