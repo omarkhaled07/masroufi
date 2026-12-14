@@ -696,10 +696,16 @@ class _ExpenseTile extends StatelessWidget {
 }
 
 class AddExpenseSheet extends StatefulWidget {
-  const AddExpenseSheet({super.key, required this.store, required this.month});
+  const AddExpenseSheet({
+    super.key,
+    required this.store,
+    required this.month,
+    this.initialCategoryId,
+  });
 
   final Store store;
   final String month;
+  final String? initialCategoryId;
 
   @override
   State<AddExpenseSheet> createState() => _AddExpenseSheetState();
@@ -717,7 +723,9 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   void initState() {
     super.initState();
     final rows = widget.store.viewFor(widget.month).rows;
-    if (rows.isNotEmpty) _categoryId = rows.first.category.id;
+    if (rows.isNotEmpty) {
+      _categoryId = widget.initialCategoryId ?? rows.first.category.id;
+    }
   }
 
   @override

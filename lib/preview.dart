@@ -117,7 +117,11 @@ class _PreviewHostState extends State<_PreviewHost> {
           context: context,
           isScrollControlled: true,
           showDragHandle: true,
-          builder: (_) => AddExpenseSheet(store: _store, month: month),
+          builder: (_) => AddExpenseSheet(
+            store: _store,
+            month: month,
+            initialCategoryId: 'bills',
+          ),
         );
       });
     }
