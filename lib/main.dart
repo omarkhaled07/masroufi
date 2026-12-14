@@ -606,14 +606,40 @@ class _ExpenseTile extends StatelessWidget {
       date,
       if (expense.note.isNotEmpty) expense.note,
     ].join(' · ');
+    final who = expense.by.trim();
 
     return Card(
       color: Theme.of(context).cardColor,
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        title: Text(
-          '${formatAmount(expense.amount)} ${s.currency()}',
-          style: Theme.of(context).textTheme.titleMedium,
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${formatAmount(expense.amount)} ${s.currency()}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            if (who.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer
+                      .withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  who,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+          ],
         ),
         subtitle: Text(subtitle),
         trailing: IconButton(
@@ -721,7 +747,12 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
             children: rows
                 .map(
                   (r) => ChoiceChip(
-                    label: Text(categoryName(r.category, s)),
+                    label: Text(
+                      categoryName(r.category, s),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     selected: _categoryId == r.category.id,
                     onSelected: (_) =>
                         setState(() => _categoryId = r.category.id),
@@ -959,9 +990,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (widget.store.sync?.householdId != null) ...[
+          if (widget.store.householdCode != null) ...[
             HouseholdCodeCard(
-              code: widget.store.sync!.householdId!,
+              code: widget.store.householdCode!,
               s: s,
             ),
             const SizedBox(height: 16),
@@ -1016,7 +1047,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(s.t('widgetHint')),
                   const SizedBox(height: 12),
                   Text(
-                    widget.store.sync?.isLinked == true
+                    widget.store.householdCode != null
                         ? s.t('synced')
                         : s.t('localOnlyMode'),
                     style: TextStyle(

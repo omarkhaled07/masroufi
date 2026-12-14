@@ -24,16 +24,22 @@ class Store extends ChangeNotifier {
   /// Set once the app knows which household this phone belongs to.
   Sync? sync;
 
+  /// The household code to show in settings. Read from the sync layer in the
+  /// real app, set directly by the design previews.
+  String? get householdCode => sync?.householdId ?? previewHouseholdCode;
+  String? previewHouseholdCode;
+
   /// Lets the sync layer refresh the UI when the other person changes something.
   void notifyExternalChange() => notifyListeners();
 
   bool get loading => _loading;
 
   /// Sample data for the design previews; never used by the shipped app.
-  factory Store.preview() {
+  factory Store.preview({String? householdCode}) {
     final s = Store();
     s._data = s._sampleData();
     s._loading = false;
+    s.previewHouseholdCode = householdCode;
     return s;
   }
   BudgetData get data => _data!;
@@ -214,6 +220,7 @@ class Store extends ChangeNotifier {
         amount: 1250,
         date: now.subtract(const Duration(days: 1)),
         note: 'بقالة',
+        by: 'عمر',
       ),
       Expense(
         id: 'e2',
@@ -221,6 +228,7 @@ class Store extends ChangeNotifier {
         amount: 180,
         date: now,
         note: 'أوبر',
+        by: 'سارة',
       ),
       Expense(
         id: 'e3',
@@ -228,6 +236,7 @@ class Store extends ChangeNotifier {
         amount: 640,
         date: now.subtract(const Duration(days: 2)),
         note: 'نت',
+        by: 'عمر',
       ),
     ]);
     return d;

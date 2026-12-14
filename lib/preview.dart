@@ -36,23 +36,32 @@ class PreviewApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('ar'), Locale('en')],
-      home: _PreviewHost(design: design, sheet: q['screen'] == 'sheet'),
+      home: _PreviewHost(
+        design: design,
+        sheet: q['screen'] == 'sheet',
+        settings: q['screen'] == 'settings',
+      ),
     );
   }
 }
 
 class _PreviewHost extends StatefulWidget {
-  const _PreviewHost({required this.design, required this.sheet});
+  const _PreviewHost({
+    required this.design,
+    required this.sheet,
+    required this.settings,
+  });
 
   final Design design;
   final bool sheet;
+  final bool settings;
 
   @override
   State<_PreviewHost> createState() => _PreviewHostState();
 }
 
 class _PreviewHostState extends State<_PreviewHost> {
-  final Store _store = Store.preview();
+  late final Store _store = Store.preview(householdCode: 'hh-7f3k9m2q');
 
   @override
   void initState() {
@@ -71,5 +80,10 @@ class _PreviewHostState extends State<_PreviewHost> {
   }
 
   @override
-  Widget build(BuildContext context) => BudgetHome(store: _store);
+  Widget build(BuildContext context) {
+    if (widget.settings) {
+      return SettingsScreen(store: _store, month: monthKey(DateTime.now()));
+    }
+    return BudgetHome(store: _store);
+  }
 }

@@ -14,6 +14,7 @@ class Design {
     required this.ink,
     required this.muted,
     required this.accent,
+    required this.onAccent,
     required this.accentSoft,
     required this.danger,
     required this.radius,
@@ -32,6 +33,7 @@ class Design {
   final Color ink;
   final Color muted;
   final Color accent;
+  final Color onAccent;
   final Color accentSoft;
   final Color danger;
   final double radius;
@@ -49,7 +51,7 @@ class Design {
           : Brightness.light,
     ).copyWith(
       primary: accent,
-      onPrimary: Colors.white,
+      onPrimary: onAccent,
       primaryContainer: accentSoft,
       onPrimaryContainer: ink,
       surface: surface,
@@ -96,18 +98,23 @@ class Design {
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: accent,
-        foregroundColor: Colors.white,
+        foregroundColor: onAccent,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surface,
         selectedColor: accentSoft,
-        side: border == null ? BorderSide.none : BorderSide(color: border!),
-        labelStyle: TextStyle(color: ink),
+        side: border == null
+            ? BorderSide(color: muted.withValues(alpha: 0.35))
+            : BorderSide(color: border!),
+        labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+        secondaryLabelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+        showCheckmark: true,
+        checkmarkColor: accent,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: Colors.white,
+          foregroundColor: onAccent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radius * 0.7),
           ),
@@ -136,6 +143,7 @@ const Design calm = Design(
   ink: Color(0xFF16211F),
   muted: Color(0xFF6B7772),
   accent: Color(0xFF0F6E63),
+  onAccent: Color(0xFFFFFFFF),
   accentSoft: Color(0xFFDCEBE6),
   danger: Color(0xFFB3261E),
   radius: 18,
@@ -165,6 +173,7 @@ const Design ledger = Design(
   ink: Color(0xFF2B2118),
   muted: Color(0xFF8A7A66),
   accent: Color(0xFFA8482A),
+  onAccent: Color(0xFFFFFCF4),
   accentSoft: Color(0xFFF4E3D4),
   danger: Color(0xFF8C1D18),
   radius: 6,
@@ -194,6 +203,7 @@ const Design night = Design(
   ink: Color(0xFFECF2F0),
   muted: Color(0xFF8A97A3),
   accent: Color(0xFF57E0AE),
+  onAccent: Color(0xFF0F1216),
   accentSoft: Color(0xFF16302A),
   danger: Color(0xFFFF8A7A),
   radius: 22,
