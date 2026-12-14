@@ -58,7 +58,10 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <View
+    <!-- A TextView, not a plain View: RemoteViews only inflates a whitelist of
+         classes and View is not on it, which makes the launcher refuse the
+         widget outright. -->
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="#E4E6E3" />
