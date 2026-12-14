@@ -9,7 +9,7 @@ String categoryName(Category c, S s) =>
 
 const Map<String, List<String>> _t = {
   // key: [arabic, english]
-  'appName': ['مصروفي', 'Masroufi'],
+  'appName': ['Masroufi', 'Masroufi'],
   'salary': ['المرتب', 'Salary'],
   'allocated': ['المخصص', 'Budgeted'],
   'spent': ['المصروف', 'Spent'],

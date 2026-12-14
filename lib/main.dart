@@ -26,7 +26,7 @@ class MasroufiApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const seed = Color(0xFF2E7D6F);
     return MaterialApp(
-      title: 'مصروفي',
+      title: 'Masroufi',
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
@@ -69,6 +69,7 @@ class _RootState extends State<Root> {
   late final Store _store;
   late final Sync _sync;
   bool _ready = false;
+  bool _linked = false;
 
   @override
   void initState() {
@@ -86,18 +87,22 @@ class _RootState extends State<Root> {
     if (!_ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_sync.user == null) {
-      return AuthGate(store: _store, sync: _sync);
+    if (_sync.user == null || !_linked) {
+      return AuthGate(
+        store: _store,
+        sync: _sync,
+        onLinked: () => setState(() => _linked = true),
+      );
     }
     return BudgetHome(store: _store, sync: _sync);
   }
 }
 
 class BudgetHome extends StatefulWidget {
-  const BudgetHome({super.key, required this.store, required this.sync});
+  const BudgetHome({super.key, required this.store, this.sync});
 
   final Store store;
-  final Sync sync;
+  final Sync? sync;
 
   @override
   State<BudgetHome> createState() => _BudgetHomeState();
@@ -111,19 +116,38 @@ class _BudgetHomeState extends State<BudgetHome> {
   void initState() {
     super.initState();
     _store.addListener(() {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      // Keeps the home-screen widget current, including when the other person
+      // changes something and the sync layer refreshes the store.
+      _syncWidget();
     });
-    _syncWidget();
     // Browser preview only: ?sheet=1 opens the quick-add sheet for review.
     if (kIsWeb && Uri.base.queryParameters['sheet'] == '1') {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openQuickAdd());
     }
   }
 
+  bool _pushedOnce = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Localizations are only available from here, not from initState, so this
+    // is where the widget gets its first snapshot.
+    if (!_pushedOnce) {
+      _pushedOnce = true;
+      _syncWidget();
+    }
+  }
+
   void _syncWidget() {
     if (!mounted) return;
-    final s = S.of(context);
-    _store.pushWidget(_store.viewFor(_month), s);
+    try {
+      _store.pushWidget(_store.viewFor(_month), S.of(context));
+    } catch (e) {
+      debugPrint('widget push failed: $e');
+    }
   }
 
   Future<void> _changeMonth(int delta) async {
@@ -227,7 +251,7 @@ class _BudgetHomeState extends State<BudgetHome> {
               child: Center(
                 child: Text(
                   s.t('noExpenses'),
-                  style: TextStyle(color: Colors.black.withValues(alpha: 0.5)),
+                  style: TextStyle(color: Theme.of(context).hintColor),
                 ),
               ),
             )
@@ -435,11 +459,12 @@ class _Stat extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             formatAmount(value),
-            style: TextStyle(
-              fontSize: emphasise ? 20 : 16,
-              fontWeight: emphasise ? FontWeight.w700 : FontWeight.w500,
-              color: value < 0 ? scheme.error : scheme.onPrimaryContainer,
-            ),
+            style: (emphasise
+                    ? Theme.of(context).textTheme.headlineSmall
+                    : Theme.of(context).textTheme.titleMedium)
+                ?.copyWith(
+                  color: value < 0 ? scheme.error : scheme.onPrimaryContainer,
+                ),
           ),
         ],
       ),
@@ -462,9 +487,10 @@ class _CategoryCard extends StatelessWidget {
     final over = row.overspent;
 
     return Card(
-      color: Colors.white,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: Theme.of(context).cardTheme.shape == null
+            ? const EdgeInsets.fromLTRB(14, 12, 14, 12)
+            : const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -481,9 +507,7 @@ class _CategoryCard extends StatelessWidget {
                 ),
                 Text(
                   '${formatAmount(row.remaining)} ${s.currency()}',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: over ? scheme.error : scheme.primary,
                   ),
                 ),
@@ -506,7 +530,7 @@ class _CategoryCard extends StatelessWidget {
                   '${s.t('available')} ${formatAmount(row.available)}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.black.withValues(alpha: 0.6),
+                    color: Theme.of(context).hintColor,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -514,7 +538,7 @@ class _CategoryCard extends StatelessWidget {
                   '${s.t('spent')} ${formatAmount(row.spent)}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.black.withValues(alpha: 0.6),
+                    color: Theme.of(context).hintColor,
                   ),
                 ),
                 const Spacer(),
@@ -560,12 +584,12 @@ class _ExpenseTile extends StatelessWidget {
     ].join(' · ');
 
     return Card(
-      color: Colors.white,
+      color: Theme.of(context).cardColor,
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         title: Text(
           '${formatAmount(expense.amount)} ${s.currency()}',
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         subtitle: Text(subtitle),
         trailing: IconButton(
@@ -838,7 +862,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         children: [
           for (final row in view.rows)
             Card(
-              color: Colors.white,
+              color: Theme.of(context).cardColor,
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 title: Text(categoryName(row.category, s)),
@@ -911,8 +935,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.store.sync?.householdId != null) ...[
+            HouseholdCodeCard(
+              code: widget.store.sync!.householdId!,
+              s: s,
+            ),
+            const SizedBox(height: 16),
+          ],
           Card(
-            color: Colors.white,
+            color: Theme.of(context).cardColor,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -952,7 +983,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 16),
           Card(
-            color: Colors.white,
+            color: Theme.of(context).cardColor,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -965,7 +996,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? s.t('synced')
                         : s.t('localOnlyMode'),
                     style: TextStyle(
-                      color: Colors.black.withValues(alpha: 0.6),
+                      color: Theme.of(context).hintColor,
                     ),
                   ),
                   const SizedBox(height: 16),

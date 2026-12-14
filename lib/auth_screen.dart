@@ -6,10 +6,16 @@ import 'sync.dart';
 
 /// Sign-in and household setup, in Arabic first like the rest of the app.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.store, required this.sync});
+  const AuthGate({
+    super.key,
+    required this.store,
+    required this.sync,
+    required this.onLinked,
+  });
 
   final Store store;
   final Sync sync;
+  final VoidCallback onLinked;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -99,6 +105,7 @@ class _AuthGateState extends State<AuthGate> {
                       await widget.sync.signIn(_email.text.trim(), _password.text);
                     }
                     await _lookUp();
+                    if (_household != null) widget.onLinked();
                   }),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -128,6 +135,7 @@ class _AuthGateState extends State<AuthGate> {
                     await widget.sync.attach();
                     if (!mounted) return;
                     setState(() => _household = id);
+                    widget.onLinked();
                   }),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -151,6 +159,7 @@ class _AuthGateState extends State<AuthGate> {
                     await widget.sync.attach();
                     if (!mounted) return;
                     setState(() => _household = widget.sync.householdId);
+                    widget.onLinked();
                   }),
             child: Text(s.t('join')),
           ),

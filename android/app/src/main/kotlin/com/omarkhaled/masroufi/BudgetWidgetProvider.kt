@@ -26,6 +26,20 @@ class BudgetWidgetProvider : AppWidgetProvider() {
         appWidgetIds.forEach { update(context, appWidgetManager, it) }
     }
 
+    /** Resizing the widget must redraw it, not leave the old layout behind. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle,
+    ) {
+        update(context, appWidgetManager, appWidgetId)
+    }
+
+    override fun onEnabled(context: Context) {
+        refreshAll(context)
+    }
+
     companion object {
         private const val MAX_ROWS = 6
         private val COLOR_PRIMARY = Color.parseColor("#2E7D6F")

@@ -11,6 +11,8 @@ import 'sync.dart';
 /// single JSON file through the platform channel, so the app never needs a
 /// network or an account.
 class Store extends ChangeNotifier {
+  Store();
+
   static const MethodChannel _channel = MethodChannel(
     'com.omarkhaled.masroufi/store',
   );
@@ -25,6 +27,14 @@ class Store extends ChangeNotifier {
   void notifyExternalChange() => notifyListeners();
 
   bool get loading => _loading;
+
+  /// Sample data for the design previews; never used by the shipped app.
+  factory Store.preview() {
+    final s = Store();
+    s._data = s._sampleData();
+    s._loading = false;
+    return s;
+  }
   BudgetData get data => _data!;
 
   Future<void> load() async {
