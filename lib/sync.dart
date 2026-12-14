@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' hide Category;
 
 import 'firebase_config.dart';
+import 'migration.dart';
 import 'model.dart';
 import 'store.dart';
 
@@ -157,30 +158,10 @@ class Sync {
   }
 
   /// Anything that exists on this phone but not in the cloud yet goes up.
+  /// The rule for what moves lives in migration.dart so it can be tested with
+  /// seeded data, and it never deletes anything locally.
   Future<void> _pushLocalOnly() async {
-    final data = store.data;
-    final remoteCats = await _house.collection('categories').get();
-    final remoteIds = remoteCats.docs.map((d) => d.id).toSet();
-    for (final c in data.categories) {
-      if (remoteIds.contains(c.id)) continue;
-      await _house.collection('categories').doc(c.id).set(_catMap(c));
-    }
-    for (final entry in data.months.entries) {
-      final m = entry.value;
-      if (m.salary != null) {
-        await _house.collection('months').doc(entry.key).set({
-          'salary': m.salary,
-        }, SetOptions(merge: true));
-      }
-      for (final e in m.expenses) {
-        await _house
-            .collection('months')
-            .doc(entry.key)
-            .collection('expenses')
-            .doc(e.id)
-            .set(_expMap(e), SetOptions(merge: true));
-      }
-    }
+    await migrateLocalIntoHousehold(store.data, _FirestoreWriter(this));
   }
 
   void _listen() {
@@ -304,5 +285,44 @@ class Sync {
     } catch (err) {
       debugPrint('push salary failed: $err');
     }
+  }
+}
+
+
+/// The Firestore side of [RemoteWriter].
+class _FirestoreWriter implements RemoteWriter {
+  _FirestoreWriter(this._sync);
+
+  final Sync _sync;
+
+  @override
+  Future<Set<String>> categoryIds() async {
+    final snap = await _sync._house.collection('categories').get();
+    return snap.docs.map((d) => d.id).toSet();
+  }
+
+  @override
+  Future<void> putCategory(Category category) async {
+    await _sync._house
+        .collection('categories')
+        .doc(category.id)
+        .set(_sync._catMap(category), SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> putSalary(String month, double salary) async {
+    await _sync._house.collection('months').doc(month).set({
+      'salary': salary,
+    }, SetOptions(merge: true));
+  }
+
+  @override
+  Future<void> putExpense(String month, Expense expense) async {
+    await _sync._house
+        .collection('months')
+        .doc(month)
+        .collection('expenses')
+        .doc(expense.id)
+        .set(_sync._expMap(expense), SetOptions(merge: true));
   }
 }
