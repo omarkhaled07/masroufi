@@ -14,7 +14,7 @@ class AuthGate extends StatefulWidget {
   });
 
   final Store store;
-  final Sync sync;
+  final Session sync;
   final VoidCallback onLinked;
 
   @override
@@ -38,16 +38,26 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _lookUp() async {
-    if (widget.sync.user == null) {
+    if (!widget.sync.signedIn) {
       setState(() => _checked = true);
       return;
     }
-    final id = await widget.sync.findHousehold();
+    String? id;
+    String? error;
+    try {
+      id = await widget.sync.findHousehold();
+    } catch (e) {
+      // A failed lookup must never leave the gate with nothing to draw.
+      error = e.toString();
+      id = widget.sync.householdId;
+    }
     if (!mounted) return;
     setState(() {
       _household = id;
+      _error = error;
       _checked = true;
     });
+    if (id != null) widget.onLinked();
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -72,7 +82,7 @@ class _AuthGateState extends State<AuthGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    if (widget.sync.user == null) {
+    if (!widget.sync.signedIn) {
       return _shell(
         s,
         title: s.t('signInTitle'),
@@ -167,7 +177,21 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
 
-    return const SizedBox.shrink();
+    // The parent swaps this screen for the budget as soon as it hears the
+    // household is ready. Until that frame arrives, show something real
+    // rather than an empty container, which is what read as a black screen.
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(s.t('householdReady')),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _shell(S s, {required String title, required List<Widget> children}) {

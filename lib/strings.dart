@@ -82,6 +82,7 @@ const Map<String, List<String>> _t = {
   'join': ['انضم', 'Join'],
   'shareCode': ['ابعت الكود ده للطرف التاني عشان ينضم', 'Send this code to the other person to join'],
   'signOut': ['تسجيل خروج', 'Sign out'],
+  'householdReady': ['جاري فتح الميزانية', 'Opening the budget'],
   'synced': ['متزامن', 'Synced'],
   'localOnlyMode': ['على التليفون بس', 'This phone only'],
 };

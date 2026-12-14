@@ -13,9 +13,10 @@ import 'sync.dart';
 class Store extends ChangeNotifier {
   Store();
 
-  static const MethodChannel _channel = MethodChannel(
+  static const MethodChannel channel = MethodChannel(
     'com.omarkhaled.masroufi/store',
   );
+  static const MethodChannel _channel = channel;
 
   BudgetData? _data;
   bool _loading = true;

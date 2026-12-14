@@ -24,24 +24,44 @@ import 'store.dart';
 /// field-level merges, so renaming a category and changing its amount at the
 /// same moment both survive. Two people renaming the same category at the same
 /// moment is the one true collision, and the later write wins.
-class Sync {
+/// What the sign-in gate needs from the sync layer. Lets the gate be tested
+/// with a fake, which is how the black-screen path got reproduced.
+abstract class Session {
+  bool get signedIn;
+  String? get householdId;
+  Future<String?> findHousehold();
+  Future<String> createHousehold();
+  Future<void> joinHousehold(String code);
+  Future<void> signIn(String email, String password);
+  Future<void> signUp(String email, String password);
+  Future<void> attach();
+  Future<void> signOut();
+}
+
+class Sync implements Session {
   Sync(this.store);
 
   final Store store;
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  @override
   String? householdId;
   final List<StreamSubscription<dynamic>> _subs = [];
   bool _applyingRemote = false;
 
   bool get isLinked => householdId != null;
+
+  @override
+  bool get signedIn => _auth.currentUser != null;
+
   User? get user => _auth.currentUser;
 
   DocumentReference<Map<String, dynamic>> get _house =>
       _db.collection(kHouseholdCollection).doc(householdId);
 
   /// Finds the household this user belongs to, creating one if asked.
+  @override
   Future<String?> findHousehold() async {
     final uid = user?.uid;
     if (uid == null) return null;
@@ -55,6 +75,7 @@ class Sync {
     return householdId;
   }
 
+  @override
   Future<String> createHousehold() async {
     final uid = user!.uid;
     final doc = await _db.collection(kHouseholdCollection).add({
@@ -67,6 +88,7 @@ class Sync {
   }
 
   /// Joins an existing household with the code the other person shares.
+  @override
   Future<void> joinHousehold(String code) async {
     final ref = _db.collection(kHouseholdCollection).doc(code.trim());
     await ref.update({
@@ -75,10 +97,12 @@ class Sync {
     householdId = code.trim();
   }
 
+  @override
   Future<void> signIn(String email, String password) async {
     await _auth.signInWithEmailAndPassword(email: email, password: password);
   }
 
+  @override
   Future<void> signUp(String email, String password) async {
     await _auth.createUserWithEmailAndPassword(
       email: email,
@@ -86,6 +110,7 @@ class Sync {
     );
   }
 
+  @override
   Future<void> signOut() async {
     _stopListening();
     householdId = null;
@@ -100,6 +125,7 @@ class Sync {
   }
 
   /// Pulls the household down into the local store, then follows it.
+  @override
   Future<void> attach() async {
     if (householdId == null) return;
     _stopListening();

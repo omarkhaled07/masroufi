@@ -59,7 +59,10 @@ class MasroufiApp extends StatelessWidget {
 /// Owns the store and the sync layer, and decides whether to show sign-in,
 /// household setup, or the budget itself.
 class Root extends StatefulWidget {
-  const Root({super.key});
+  const Root({super.key, this.sessionOverride});
+
+  /// Test seam: lets the sign-in gate run without Firebase.
+  final Session? sessionOverride;
 
   @override
   State<Root> createState() => _RootState();
@@ -67,7 +70,8 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> {
   late final Store _store;
-  late final Sync _sync;
+  Sync? _sync;
+  late final Session _session;
   bool _ready = false;
   bool _linked = false;
 
@@ -75,10 +79,27 @@ class _RootState extends State<Root> {
   void initState() {
     super.initState();
     _store = Store();
-    _sync = Sync(_store);
-    _store.sync = _sync;
-    _store.load().then((_) {
-      if (mounted) setState(() => _ready = true);
+    // Only touch Firebase when the app runs for real; tests pass their own
+    // session and must not need an initialised Firebase app.
+    if (widget.sessionOverride == null) {
+      _sync = Sync(_store);
+      _store.sync = _sync;
+    }
+    _session = widget.sessionOverride ?? _sync!;
+    _store.load().then((_) async {
+      var linked = false;
+      if (_session.signedIn) {
+        try {
+          linked = await _session.findHousehold() != null;
+        } catch (e) {
+          debugPrint('household lookup failed: $e');
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _linked = linked;
+        _ready = true;
+      });
     });
   }
 
@@ -87,14 +108,17 @@ class _RootState extends State<Root> {
     if (!_ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_sync.user == null || !_linked) {
+    if (!_session.signedIn || !_linked) {
       return AuthGate(
+        key: const ValueKey('gate'),
         store: _store,
-        sync: _sync,
-        onLinked: () => setState(() => _linked = true),
+        sync: _session,
+        onLinked: () {
+          if (mounted) setState(() => _linked = true);
+        },
       );
     }
-    return BudgetHome(store: _store, sync: _sync);
+    return BudgetHome(key: const ValueKey('budget'), store: _store, sync: _sync);
   }
 }
 
