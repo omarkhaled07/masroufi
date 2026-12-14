@@ -82,6 +82,9 @@ class _RootState extends State<Root> {
       if (_session.signedIn) {
         try {
           linked = await _session.findHousehold() != null;
+          // Finding the household is not enough: the data has to be pulled and
+          // the live listeners started, or this phone shows only its own file.
+          if (linked) await _session.attach();
         } catch (e) {
           debugPrint('household lookup failed: $e');
         }

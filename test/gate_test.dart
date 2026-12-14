@@ -144,6 +144,10 @@ void main() {
 
     expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(find.text('إنشاء حساب'), findsNothing);
+    // The whole point: an existing household must be pulled on start-up, not
+    // just located, or the phone shows its own file and nothing else.
+    expect(fake.attachCalls, greaterThan(0),
+        reason: 'the household was found but never attached/pulled');
   });
 
   testWidgets('a failed household lookup still draws a screen', (tester) async {

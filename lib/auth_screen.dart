@@ -51,6 +51,13 @@ class _AuthGateState extends State<AuthGate> {
       error = e.toString();
       id = widget.sync.householdId;
     }
+    if (id != null) {
+      try {
+        await widget.sync.attach();
+      } catch (e) {
+        error = e.toString();
+      }
+    }
     if (!mounted) return;
     setState(() {
       _household = id;
