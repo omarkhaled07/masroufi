@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/app_name"
+            android:textColor="#2E7D6F"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_month"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#6B6B6B"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingTop="2dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/widget_total_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingEnd="6dp"
+            android:paddingRight="6dp"
+            android:textColor="#6B6B6B"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/widget_total"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#2E7D6F"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#E4E6E3" />
+
+    <LinearLayout
+        android:id="@+id/row_1"
+        style="@style/WidgetRow">
+        <TextView android:id="@+id/name_1" style="@style/WidgetRowName" />
+        <TextView android:id="@+id/value_1" style="@style/WidgetRowValue" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_2"
+        style="@style/WidgetRow">
+        <TextView android:id="@+id/name_2" style="@style/WidgetRowName" />
+        <TextView android:id="@+id/value_2" style="@style/WidgetRowValue" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_3"
+        style="@style/WidgetRow">
+        <TextView android:id="@+id/name_3" style="@style/WidgetRowName" />
+        <TextView android:id="@+id/value_3" style="@style/WidgetRowValue" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_4"
+        style="@style/WidgetRow">
+        <TextView android:id="@+id/name_4" style="@style/WidgetRowName" />
+        <TextView android:id="@+id/value_4" style="@style/WidgetRowValue" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_5"
+        style="@style/WidgetRow">
+        <TextView android:id="@+id/name_5" style="@style/WidgetRowName" />
+        <TextView android:id="@+id/value_5" style="@style/WidgetRowValue" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_6"
+        style="@style/WidgetRow">
+        <TextView android:id="@+id/name_6" style="@style/WidgetRowName" />
+        <TextView android:id="@+id/value_6" style="@style/WidgetRowValue" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -1,0 +1,306 @@
+import 'dart:math' as math;
+
+/// Month keys are "YYYY-MM" so they sort and compare as strings.
+String monthKey(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
+
+String monthKeyOf(int year, int month) =>
+    '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
+
+DateTime monthStart(String key) {
+  final parts = key.split('-');
+  return DateTime(int.parse(parts[0]), int.parse(parts[1]));
+}
+
+String shiftMonth(String key, int delta) {
+  final d = monthStart(key);
+  return monthKey(DateTime(d.year, d.month + delta));
+}
+
+class Category {
+  Category({
+    required this.id,
+    required this.name,
+    required this.base,
+    this.archived = false,
+  });
+
+  String id;
+  String name;
+
+  /// The monthly amount he set. This is never changed by a rollover.
+  double base;
+  bool archived;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'base': base,
+    'archived': archived,
+  };
+
+  static Category fromJson(Map<String, dynamic> j) => Category(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    base: (j['base'] as num?)?.toDouble() ?? 0,
+    archived: j['archived'] as bool? ?? false,
+  );
+}
+
+class Expense {
+  Expense({
+    required this.id,
+    required this.categoryId,
+    required this.amount,
+    required this.date,
+    this.note = '',
+    this.by = '',
+  });
+
+  String id;
+  String categoryId;
+  double amount;
+  DateTime date;
+  String note;
+
+  /// Who added it. Empty until the shared budget is wired up.
+  String by;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'cat': categoryId,
+    'amount': amount,
+    'date': date.toIso8601String(),
+    'note': note,
+    'by': by,
+  };
+
+  static Expense fromJson(Map<String, dynamic> j) => Expense(
+    id: j['id'] as String,
+    categoryId: j['cat'] as String,
+    amount: (j['amount'] as num?)?.toDouble() ?? 0,
+    date: DateTime.tryParse(j['date'] as String? ?? '') ?? DateTime.now(),
+    note: j['note'] as String? ?? '',
+    by: j['by'] as String? ?? '',
+  );
+}
+
+class MonthData {
+  MonthData({this.salary, List<Expense>? expenses})
+    : expenses = expenses ?? <Expense>[];
+
+  double? salary;
+  List<Expense> expenses;
+
+  Map<String, dynamic> toJson() => {
+    'salary': salary,
+    'expenses': expenses.map((e) => e.toJson()).toList(),
+  };
+
+  static MonthData fromJson(Map<String, dynamic> j) => MonthData(
+    salary: (j['salary'] as num?)?.toDouble(),
+    expenses: ((j['expenses'] as List?) ?? const [])
+        .map((e) => Expense.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
+}
+
+class BudgetData {
+  BudgetData({
+    this.version = 1,
+    required this.startMonth,
+    this.salaryDefault = 0,
+    List<Category>? categories,
+    Map<String, MonthData>? months,
+  }) : categories = categories ?? <Category>[],
+       months = months ?? <String, MonthData>{};
+
+  int version;
+  String startMonth;
+  double salaryDefault;
+  List<Category> categories;
+  Map<String, MonthData> months;
+
+  static BudgetData seeded(String start) => BudgetData(
+    startMonth: start,
+    categories: [
+      Category(id: 'food', name: 'أكل', base: 0),
+      Category(id: 'transport', name: 'مواصلات', base: 0),
+      Category(id: 'bills', name: 'فواتير', base: 0),
+      Category(id: 'rent', name: 'إيجار', base: 0),
+      Category(id: 'personal', name: 'شخصي', base: 0),
+      Category(id: 'emergency', name: 'طوارئ', base: 0),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'version': version,
+    'startMonth': startMonth,
+    'salaryDefault': salaryDefault,
+    'categories': categories.map((c) => c.toJson()).toList(),
+    'months': months.map((k, v) => MapEntry(k, v.toJson())),
+  };
+
+  static BudgetData fromJson(Map<String, dynamic> j) {
+    final months = <String, MonthData>{};
+    final rawMonths = (j['months'] as Map?) ?? const {};
+    rawMonths.forEach((k, v) {
+      months[k as String] = MonthData.fromJson(v as Map<String, dynamic>);
+    });
+    return BudgetData(
+      version: j['version'] as int? ?? 1,
+      startMonth: j['startMonth'] as String? ?? monthKey(DateTime.now()),
+      salaryDefault: (j['salaryDefault'] as num?)?.toDouble() ?? 0,
+      categories: ((j['categories'] as List?) ?? const [])
+          .map((c) => Category.fromJson(c as Map<String, dynamic>))
+          .toList(),
+      months: months,
+    );
+  }
+
+  MonthData monthFor(String key) => months.putIfAbsent(key, () => MonthData());
+
+  double spentIn(String key, String categoryId) {
+    final m = months[key];
+    if (m == null) return 0;
+    var sum = 0.0;
+    for (final e in m.expenses) {
+      if (e.categoryId == categoryId) sum += e.amount;
+    }
+    return sum;
+  }
+
+  /// The salary that applies to [key]: the most recent one set on or before
+  /// that month, falling back to the stored default.
+  double salaryFor(String key) {
+    double? best;
+    String? bestKey;
+    months.forEach((k, v) {
+      if (v.salary == null) return;
+      if (k.compareTo(key) > 0) return;
+      if (bestKey == null || k.compareTo(bestKey!) > 0) {
+        bestKey = k;
+        best = v.salary;
+      }
+    });
+    return best ?? salaryDefault;
+  }
+}
+
+class CategoryRow {
+  CategoryRow({
+    required this.category,
+    required this.base,
+    required this.carried,
+    required this.spent,
+  });
+
+  final Category category;
+  final double base;
+
+  /// Last month's leftover for this category: positive adds, negative subtracts.
+  final double carried;
+  final double spent;
+
+  double get available => base + carried;
+  double get remaining => available - spent;
+  bool get overspent => remaining < 0;
+}
+
+class MonthView {
+  MonthView({
+    required this.key,
+    required this.salary,
+    required this.rows,
+    required this.expenses,
+    required this.isFirstMonth,
+  });
+
+  final String key;
+  final double salary;
+  final List<CategoryRow> rows;
+  final List<Expense> expenses;
+  final bool isFirstMonth;
+
+  double get allocated =>
+      rows.fold(0.0, (sum, r) => sum + (r.available > 0 ? r.available : 0));
+
+  double get spent => rows.fold(0.0, (sum, r) => sum + r.spent);
+
+  double get remaining => rows.fold(0.0, (sum, r) => sum + r.remaining);
+
+  /// What is left of the salary once the category budgets are set aside.
+  double get unallocated => salary - allocated;
+}
+
+/// Rolls every month forward from the first month so the carried figure for
+/// [key] is derived, never stored, and a base amount is never rewritten.
+MonthView computeMonth(BudgetData data, String key) {
+  final active = data.categories.where((c) => !c.archived).toList();
+  final carry = <String, double>{for (final c in data.categories) c.id: 0.0};
+
+  var cursor = data.startMonth;
+  if (cursor.compareTo(key) > 0) {
+    return MonthView(
+      key: key,
+      salary: data.salaryFor(key),
+      rows: const [],
+      expenses: const [],
+      isFirstMonth: true,
+    );
+  }
+
+  // Guard against a corrupt start month running away.
+  var steps = 0;
+  while (cursor.compareTo(key) < 0 && steps < 600) {
+    for (final c in data.categories) {
+      final spent = data.spentIn(cursor, c.id);
+      carry[c.id] = (carry[c.id] ?? 0) + c.base - spent;
+    }
+    cursor = shiftMonth(cursor, 1);
+    steps++;
+  }
+
+  final rows = active
+      .map(
+        (c) => CategoryRow(
+          category: c,
+          base: c.base,
+          carried: carry[c.id] ?? 0,
+          spent: data.spentIn(key, c.id),
+        ),
+      )
+      .toList();
+
+  final monthExpenses = [...(data.months[key]?.expenses ?? const <Expense>[])]
+    ..sort((a, b) => b.date.compareTo(a.date));
+
+  return MonthView(
+    key: key,
+    salary: data.salaryFor(key),
+    rows: rows,
+    expenses: monthExpenses,
+    isFirstMonth: cursor == data.startMonth,
+  );
+}
+
+String formatAmount(double v) {
+  final negative = v < 0;
+  final abs = v.abs();
+  final hasFraction = (abs - abs.roundToDouble()).abs() > 0.004;
+  final text = hasFraction ? abs.toStringAsFixed(2) : abs.round().toString();
+  final parts = text.split('.');
+  final digits = parts[0];
+  final buf = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buf.write(',');
+    buf.write(digits[i]);
+  }
+  final out = parts.length > 1 ? '${buf.toString()}.${parts[1]}' : buf.toString();
+  return negative ? '-$out' : out;
+}
+
+String newId() {
+  final r = math.Random();
+  return '${DateTime.now().microsecondsSinceEpoch}-${r.nextInt(9999)}';
+}

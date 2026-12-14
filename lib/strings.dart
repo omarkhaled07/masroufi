@@ -1,0 +1,111 @@
+import 'package:flutter/widgets.dart';
+
+const Map<String, List<String>> _t = {
+  // key: [arabic, english]
+  'appName': ['مصروفي', 'Masroufi'],
+  'salary': ['المرتب', 'Salary'],
+  'allocated': ['المخصص', 'Budgeted'],
+  'spent': ['المصروف', 'Spent'],
+  'remaining': ['المتبقي', 'Left'],
+  'carried': ['مرحّل', 'carried'],
+  'available': ['المتاح', 'Available'],
+  'addExpense': ['مصروف جديد', 'New expense'],
+  'category': ['البند', 'Category'],
+  'amount': ['المبلغ', 'Amount'],
+  'note': ['ملاحظة', 'Note'],
+  'noteOptional': ['ملاحظة (اختياري)', 'Note (optional)'],
+  'save': ['حفظ', 'Save'],
+  'cancel': ['إلغاء', 'Cancel'],
+  'delete': ['حذف', 'Delete'],
+  'edit': ['تعديل', 'Edit'],
+  'categories': ['البنود', 'Categories'],
+  'newCategory': ['بند جديد', 'New category'],
+  'name': ['الاسم', 'Name'],
+  'monthlyAmount': ['المبلغ الشهري', 'Monthly amount'],
+  'settings': ['الإعدادات', 'Settings'],
+  'salaryForMonth': ['مرتب الشهر', 'Salary this month'],
+  'expenses': ['المصاريف', 'Expenses'],
+  'noExpenses': ['مفيش مصاريف الشهر ده', 'No expenses this month'],
+  'noCategories': ['ضيف بند الأول', 'Add a category first'],
+  'pickCategory': ['اختار البند', 'Pick a category'],
+  'invalidAmount': ['اكتب مبلغ أكبر من صفر', 'Enter an amount above zero'],
+  'date': ['التاريخ', 'Date'],
+  'today': ['النهاردة', 'Today'],
+  'thisMonth': ['الشهر ده', 'This month'],
+  'deleteCategoryTitle': ['حذف البند؟', 'Delete category?'],
+  'deleteCategoryBody': [
+    'البند هيختفي من الشهور الجاية. المصاريف القديمة بتاعته هتفضل محفوظة.',
+    'It disappears from future months. Its past expenses stay recorded.',
+  ],
+  'deleteExpenseTitle': ['حذف المصروف؟', 'Delete expense?'],
+  'overspent': ['زيادة', 'over'],
+  'localOnly': [
+    'البيانات محفوظة على التليفون بس. مفيش حساب ومفيش إنترنت.',
+    'Data stays on this phone. No account, no internet.',
+  ],
+  'widgetHint': [
+    'ضيف الودجت من شاشة التليفون الرئيسية: اضغط مطول على الشاشة، ودجت، ومصروفي.',
+    'Add the widget from your home screen: long-press the screen, Widgets, Masroufi.',
+  ],
+  'ofBudget': ['من', 'of'],
+  'setSalary': ['حدد مرتب الشهر', 'Set the month salary'],
+  'carriedFromPrev': ['مرحّل من الشهر اللي فات', 'Carried from last month'],
+  'firstMonth': ['أول شهر، مفيش ترحيل', 'First month, nothing carried'],
+  'saved': ['اتحفظ', 'Saved'],
+};
+
+const List<String> _arMonths = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+const List<String> _enMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+class S {
+  const S(this.isArabic);
+
+  final bool isArabic;
+
+  static S of(BuildContext context) =>
+      S(Localizations.localeOf(context).languageCode == 'ar');
+
+  static S forCode(String code) => S(code == 'ar');
+
+  String t(String key) {
+    final pair = _t[key];
+    if (pair == null) return key;
+    return isArabic ? pair[0] : pair[1];
+  }
+
+  String monthLabel(String key) {
+    final parts = key.split('-');
+    final m = int.parse(parts[1]);
+    final y = parts[0];
+    return isArabic ? '${_arMonths[m - 1]} $y' : '${_enMonths[m - 1]} $y';
+  }
+
+  String currency() => isArabic ? 'ج.م' : 'EGP';
+}
