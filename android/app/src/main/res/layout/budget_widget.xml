@@ -19,7 +19,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/app_name"
-            android:textColor="#2E7D6F"
+            android:textColor="#A8482A"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -27,7 +27,7 @@
             android:id="@+id/widget_month"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#6B6B6B"
+            android:textColor="#8A7A66"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -45,7 +45,7 @@
             android:layout_height="wrap_content"
             android:paddingEnd="6dp"
             android:paddingRight="6dp"
-            android:textColor="#6B6B6B"
+            android:textColor="#8A7A66"
             android:textSize="12sp" />
 
         <TextView
@@ -53,7 +53,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="#2E7D6F"
+            android:textColor="#A8482A"
             android:textSize="18sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -64,7 +64,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#E4E6E3" />
+        android:background="#E2D6BE" />
 
     <LinearLayout
         android:id="@+id/row_1"

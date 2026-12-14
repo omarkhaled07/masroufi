@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'auth_screen.dart';
+import 'design.dart';
 import 'firebase_config.dart';
 import 'model.dart';
 import 'store.dart';
@@ -24,7 +25,6 @@ class MasroufiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF2E7D6F);
     return MaterialApp(
       title: 'Masroufi',
       debugShowCheckedModeBanner: false,
@@ -41,16 +41,7 @@ class MasroufiApp extends StatelessWidget {
         if (locale?.languageCode == 'en') return const Locale('en');
         return const Locale('ar');
       },
-      theme: ThemeData(
-        colorSchemeSeed: seed,
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF5F6F4),
-        cardTheme: const CardThemeData(
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-        ),
-      ),
+      theme: ledger.theme(),
       home: const Root(),
     );
   }

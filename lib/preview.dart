@@ -1,10 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'auth_screen.dart';
 import 'design.dart';
 import 'main.dart';
 import 'model.dart';
 import 'store.dart';
+import 'sync.dart';
+
+/// A signed-out or signed-in session with no Firebase behind it, so the gate
+/// can be looked at.
+class PreviewSession implements Session {
+  PreviewSession({required this.signedIn});
+
+  @override
+  final bool signedIn;
+
+  @override
+  String? householdId;
+
+  @override
+  Future<String?> findHousehold() async => null;
+
+  @override
+  Future<String> createHousehold() async => 'hh-7f3k9m2q';
+
+  @override
+  Future<void> joinHousehold(String code) async {}
+
+  @override
+  Future<void> signIn(String email, String password) async {}
+
+  @override
+  Future<void> signUp(String email, String password) async {}
+
+  @override
+  Future<void> attach() async {}
+
+  @override
+  Future<void> signOut() async {}
+}
 
 /// Design preview entrypoint. Renders the real screens with sample data so the
 /// visual directions can be compared. Not part of the shipped app.
@@ -40,6 +75,8 @@ class PreviewApp extends StatelessWidget {
         design: design,
         sheet: q['screen'] == 'sheet',
         settings: q['screen'] == 'settings',
+        auth: q['screen'] == 'auth',
+        gate: q['screen'] == 'gate',
       ),
     );
   }
@@ -50,11 +87,15 @@ class _PreviewHost extends StatefulWidget {
     required this.design,
     required this.sheet,
     required this.settings,
+    required this.auth,
+    required this.gate,
   });
 
   final Design design;
   final bool sheet;
   final bool settings;
+  final bool auth;
+  final bool gate;
 
   @override
   State<_PreviewHost> createState() => _PreviewHostState();
@@ -81,6 +122,20 @@ class _PreviewHostState extends State<_PreviewHost> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.auth) {
+      return AuthGate(
+        store: _store,
+        sync: PreviewSession(signedIn: false),
+        onLinked: () {},
+      );
+    }
+    if (widget.gate) {
+      return AuthGate(
+        store: _store,
+        sync: PreviewSession(signedIn: true),
+        onLinked: () {},
+      );
+    }
     if (widget.settings) {
       return SettingsScreen(store: _store, month: monthKey(DateTime.now()));
     }

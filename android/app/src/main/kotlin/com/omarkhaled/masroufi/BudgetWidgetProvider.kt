@@ -42,9 +42,9 @@ class BudgetWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val MAX_ROWS = 6
-        private val COLOR_PRIMARY = Color.parseColor("#2E7D6F")
-        private val COLOR_ERROR = Color.parseColor("#B3261E")
-        private val COLOR_TEXT = Color.parseColor("#1B1B1B")
+        private val COLOR_PRIMARY = Color.parseColor("#A8482A")
+        private val COLOR_ERROR = Color.parseColor("#8C1D18")
+        private val COLOR_TEXT = Color.parseColor("#2B2118")
 
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
