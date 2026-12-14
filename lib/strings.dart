@@ -1,5 +1,12 @@
 import 'package:flutter/widgets.dart';
 
+import 'model.dart';
+
+/// The name to show for a category: the app's own seed name follows the
+/// phone's language, a name he typed is shown exactly as typed.
+String categoryName(Category c, S s) =>
+    c.seeded ? s.t('seed_${c.id}') : c.name;
+
 const Map<String, List<String>> _t = {
   // key: [arabic, english]
   'appName': ['مصروفي', 'Masroufi'],
@@ -52,6 +59,12 @@ const Map<String, List<String>> _t = {
   'carriedFromPrev': ['مرحّل من الشهر اللي فات', 'Carried from last month'],
   'firstMonth': ['أول شهر، مفيش ترحيل', 'First month, nothing carried'],
   'saved': ['اتحفظ', 'Saved'],
+  'seed_food': ['أكل', 'Food'],
+  'seed_transport': ['مواصلات', 'Transport'],
+  'seed_bills': ['فواتير', 'Bills'],
+  'seed_rent': ['إيجار', 'Rent'],
+  'seed_personal': ['شخصي', 'Personal'],
+  'seed_emergency': ['طوارئ', 'Emergency'],
 };
 
 const List<String> _arMonths = [

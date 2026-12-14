@@ -191,7 +191,7 @@ class _BudgetHomeState extends State<BudgetHome> {
               (e) => _ExpenseTile(
                 expense: e,
                 s: s,
-                categoryName: _nameFor(e.categoryId),
+                categoryName: _nameFor(e.categoryId, s),
                 onDelete: () async {
                   await _store.deleteExpense(monthKey(e.date), e.id);
                   _syncWidget();
@@ -203,9 +203,9 @@ class _BudgetHomeState extends State<BudgetHome> {
     );
   }
 
-  String _nameFor(String id) {
+  String _nameFor(String id, S s) {
     for (final c in _store.data.categories) {
-      if (c.id == id) return c.name;
+      if (c.id == id) return categoryName(c, s);
     }
     return '';
   }
@@ -427,7 +427,7 @@ class _CategoryCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    row.category.name,
+                    categoryName(row.category, s),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -628,7 +628,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
             children: rows
                 .map(
                   (r) => ChoiceChip(
-                    label: Text(r.category.name),
+                    label: Text(categoryName(r.category, s)),
                     selected: _categoryId == r.category.id,
                     onSelected: (_) =>
                         setState(() => _categoryId = r.category.id),
@@ -714,7 +714,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     S s, {
     Category? category,
   }) async {
-    final nameController = TextEditingController(text: category?.name ?? '');
+    final shown = category == null ? '' : categoryName(category, s);
+    final nameController = TextEditingController(text: shown);
     final baseController = TextEditingController(
       text: category == null ? '' : formatAmount(category.base),
     );
@@ -767,7 +768,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       if (name.isEmpty) return;
       final base =
           double.tryParse(baseController.text.replaceAll(',', '')) ?? 0;
-      await store.saveCategory(id: category?.id, name: name, base: base);
+      await store.saveCategory(
+        id: category?.id,
+        name: name,
+        base: base,
+        keepSeed: category != null && category.seeded && name == shown,
+      );
     }
   }
 
@@ -790,7 +796,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               color: Colors.white,
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
-                title: Text(row.category.name),
+                title: Text(categoryName(row.category, s)),
                 subtitle: Text(
                   '${s.t('monthlyAmount')}: '
                   '${formatAmount(row.base)} ${s.currency()}',

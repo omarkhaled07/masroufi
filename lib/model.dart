@@ -23,6 +23,7 @@ class Category {
     required this.name,
     required this.base,
     this.archived = false,
+    this.seeded = false,
   });
 
   String id;
@@ -32,11 +33,16 @@ class Category {
   double base;
   bool archived;
 
+  /// True while the name is still the one the app seeded, so it can follow the
+  /// phone's language. Any name he types is his own and never translated.
+  bool seeded;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'base': base,
     'archived': archived,
+    'seeded': seeded,
   };
 
   static Category fromJson(Map<String, dynamic> j) => Category(
@@ -44,6 +50,7 @@ class Category {
     name: j['name'] as String? ?? '',
     base: (j['base'] as num?)?.toDouble() ?? 0,
     archived: j['archived'] as bool? ?? false,
+    seeded: j['seeded'] as bool? ?? false,
   );
 }
 
@@ -124,12 +131,12 @@ class BudgetData {
   static BudgetData seeded(String start) => BudgetData(
     startMonth: start,
     categories: [
-      Category(id: 'food', name: 'أكل', base: 0),
-      Category(id: 'transport', name: 'مواصلات', base: 0),
-      Category(id: 'bills', name: 'فواتير', base: 0),
-      Category(id: 'rent', name: 'إيجار', base: 0),
-      Category(id: 'personal', name: 'شخصي', base: 0),
-      Category(id: 'emergency', name: 'طوارئ', base: 0),
+      Category(id: 'food', name: 'أكل', base: 0, seeded: true),
+      Category(id: 'transport', name: 'مواصلات', base: 0, seeded: true),
+      Category(id: 'bills', name: 'فواتير', base: 0, seeded: true),
+      Category(id: 'rent', name: 'إيجار', base: 0, seeded: true),
+      Category(id: 'personal', name: 'شخصي', base: 0, seeded: true),
+      Category(id: 'emergency', name: 'طوارئ', base: 0, seeded: true),
     ],
   );
 

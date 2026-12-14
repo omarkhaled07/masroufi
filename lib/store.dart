@@ -96,12 +96,14 @@ class Store extends ChangeNotifier {
     String? id,
     required String name,
     required double base,
+    bool keepSeed = false,
   }) async {
     if (id == null) {
       _data!.categories.add(Category(id: newId(), name: name, base: base));
     } else {
       final c = _data!.categories.firstWhere((c) => c.id == id);
       c.name = name;
+      if (!keepSeed) c.seeded = false;
       c.base = base;
     }
     notifyListeners();
@@ -121,7 +123,7 @@ class Store extends ChangeNotifier {
     if (kIsWeb) return;
     final rows = view.rows.take(6).map((r) {
       return {
-        'n': r.category.name,
+        'n': categoryName(r.category, s),
         'v': '${formatAmount(r.remaining)} ${s.currency()}',
         'o': r.overspent ? 1 : 0,
       };
