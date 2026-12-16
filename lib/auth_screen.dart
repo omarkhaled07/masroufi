@@ -225,10 +225,18 @@ class _AuthGateState extends State<AuthGate> {
 
 /// Shows the household code so the second person can join.
 class HouseholdCodeCard extends StatelessWidget {
-  const HouseholdCodeCard({super.key, required this.code, required this.s});
+  const HouseholdCodeCard({
+    super.key,
+    required this.code,
+    required this.s,
+    this.budgetName,
+  });
 
   final String code;
   final S s;
+
+  /// Which budget this code is for, so two budgets cannot be confused.
+  final String? budgetName;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +247,13 @@ class HouseholdCodeCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (budgetName != null && budgetName!.isNotEmpty) ...[
+              Text(
+                budgetName!,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+            ],
             Text(s.t('shareCode')),
             const SizedBox(height: 8),
             SelectableText(

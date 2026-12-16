@@ -105,6 +105,29 @@ const Map<String, List<String>> _t = {
     'From this day to the day before it next month. Applies to every period, on both phones.',
   ],
   'periodNow': ['الشهر الحالي', 'This period'],
+  'budgets': ['الميزانيات', 'Budgets'],
+  'newBudget': ['ميزانية جديدة', 'New budget'],
+  'budgetName': ['اسم الميزانية', 'Budget name'],
+  'renameBudget': ['تغيير الاسم', 'Rename'],
+  'deleteBudget': ['حذف الميزانية', 'Delete budget'],
+  'deleteBudgetBody': [
+    'هتتشال من حسابك إنت بس. باقي الميزانيات مش هتتأثر، ولو حد تاني فيها هيفضل عنده.',
+    'It is removed from your account only. Your other budgets are untouched, and anyone else in it keeps it.',
+  ],
+  'joinBudget': ['انضم بكود ميزانية', 'Join with a code'],
+  'joinBudgetBody': [
+    'اكتب الكود اللي الطرف التاني بعتهولك، والميزانية هتظهر في القائمة.',
+    'Enter the code the other person sent you and the budget appears in the list.',
+  ],
+  'lastBudget': [
+    'لازم تفضل ميزانية واحدة على الأقل',
+    'At least one budget has to stay',
+  ],
+  'badCode': ['الكود مش صح', 'That code did not work'],
+  'budgetPrivate': [
+    'لوحدك لحد ما تبعت الكود من الإعدادات',
+    'Just you until you share the code from Settings',
+  ],
 };
 
 const List<String> _arMonths = [

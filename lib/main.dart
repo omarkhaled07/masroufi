@@ -143,9 +143,13 @@ class _BudgetHomeState extends State<BudgetHome> {
       // changes something and the sync layer refreshes the store.
       _syncWidget();
     });
-    // Browser preview only: ?sheet=1 opens the quick-add sheet for review.
+    // Browser preview only: ?sheet=1 opens the quick-add sheet for review,
+    // ?budgets=1 opens the budget switcher.
     if (kIsWeb && Uri.base.queryParameters['sheet'] == '1') {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openQuickAdd());
+    }
+    if (kIsWeb && Uri.base.queryParameters['budgets'] == '1') {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openBudgets());
     }
   }
 
@@ -200,8 +204,48 @@ class _BudgetHomeState extends State<BudgetHome> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.t('appName')),
         centerTitle: false,
+        title: InkWell(
+          onTap: _openBudgets,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        s.t('appName'),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        _store.selectedName.isEmpty
+                            ? s.t('budgets')
+                            : _store.selectedName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.expand_more,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: s.t('categories'),
@@ -322,6 +366,215 @@ class _BudgetHomeState extends State<BudgetHome> {
       if (c.id == id) return categoryName(c, s);
     }
     return '';
+  }
+
+  Future<void> _openBudgets() async {
+    final s = S.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final budgets = _store.budgets;
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  s.t('budgets'),
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              for (final b in budgets)
+                ListTile(
+                  leading: Icon(
+                    b.id == _store.selectedId
+                        ? Icons.check_circle
+                        : Icons.circle_outlined,
+                    size: 20,
+                    color: b.id == _store.selectedId
+                        ? Theme.of(ctx).colorScheme.primary
+                        : null,
+                  ),
+                  title: Text(
+                    b.name.isEmpty ? s.t('budgets') : b.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert, size: 20),
+                    onSelected: (v) async {
+                      Navigator.pop(ctx);
+                      if (v == 'rename') await _renameBudget(b);
+                      if (v == 'delete') await _deleteBudget(b);
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'rename',
+                        child: Text(s.t('renameBudget')),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        enabled: budgets.length > 1,
+                        child: Text(s.t('deleteBudget')),
+                      ),
+                    ],
+                  ),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await _store.switchBudget(b.id);
+                    if (!mounted) return;
+                    setState(() => _month = _store.currentKey);
+                    _syncWidget();
+                  },
+                ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.add),
+                title: Text(s.t('newBudget')),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await _newBudget();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.link),
+                title: Text(s.t('joinBudget')),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await _joinBudget();
+                },
+              ),
+            ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<String?> _askName(String title, {String initial = ''}) async {
+    final s = S.of(context);
+    final controller = TextEditingController(text: initial);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: s.t('budgetName'),
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: Text(s.t('save')),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return null;
+    return name;
+  }
+
+  Future<void> _newBudget() async {
+    final name = await _askName(S.of(context).t('newBudget'));
+    if (name == null) return;
+    await _store.createBudget(name);
+    if (!mounted) return;
+    setState(() => _month = _store.currentKey);
+    _syncWidget();
+  }
+
+  Future<void> _renameBudget(BudgetInfo b) async {
+    final name = await _askName(S.of(context).t('renameBudget'), initial: b.name);
+    if (name == null) return;
+    await _store.renameBudget(b.id, name);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _deleteBudget(BudgetInfo b) async {
+    final s = S.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${s.t('deleteBudget')}؟'),
+        content: Text(s.t('deleteBudgetBody')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.t('delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _store.deleteBudget(b.id);
+    if (!mounted) return;
+    setState(() => _month = _store.currentKey);
+    _syncWidget();
+  }
+
+  Future<void> _joinBudget() async {
+    final s = S.of(context);
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.t('joinBudget')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(s.t('joinBudgetBody')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: s.t('joinCode'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: Text(s.t('join')),
+          ),
+        ],
+      ),
+    );
+    if (code == null || code.isEmpty) return;
+    final ok = await _store.joinBudget(code);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.t('badCode'))));
+      return;
+    }
+    setState(() => _month = _store.currentKey);
+    _syncWidget();
   }
 
   Future<void> _editSalary(BuildContext context, S s) async {
@@ -1088,6 +1341,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             HouseholdCodeCard(
               code: widget.store.householdCode!,
               s: s,
+              budgetName: widget.store.selectedName,
             ),
             const SizedBox(height: 16),
           ],

@@ -67,31 +67,97 @@ class Sync implements Session {
   DocumentReference<Map<String, dynamic>> get _house =>
       _db.collection(kHouseholdCollection).doc(householdId);
 
-  /// Finds the household this user belongs to, creating one if asked.
+  /// Every budget this account is in, newest name wins.
+  Future<List<BudgetInfo>> fetchBudgets() async {
+    final uid = user?.uid;
+    if (uid == null) return const [];
+    final q = await _db
+        .collection(kHouseholdCollection)
+        .where('members', arrayContains: uid)
+        .get();
+    return q.docs
+        .map(
+          (d) => BudgetInfo(
+            id: d.id,
+            name: (d.data()['name'] as String?) ?? '',
+          ),
+        )
+        .toList();
+  }
+
+  /// Finds the budget to open: the one this phone had open last time if it is
+  /// still there, otherwise the first on the account.
   @override
   Future<String?> findHousehold() async {
     final uid = user?.uid;
     if (uid == null) return null;
-    final q = await _db
-        .collection(kHouseholdCollection)
-        .where('members', arrayContains: uid)
-        .limit(1)
-        .get();
-    if (q.docs.isEmpty) return null;
-    householdId = q.docs.first.id;
+    final list = await fetchBudgets();
+    if (list.isEmpty) return null;
+    store.setBudgetList(list);
+    final remembered = store.selectedId;
+    final pick = list.where((b) => b.id == remembered).firstOrNull ?? list.first;
+    householdId = pick.id;
     return householdId;
   }
 
+  /// Opens another budget: point the sync layer at it and pull it down.
+  Future<void> open(String id) async {
+    if (householdId == id) {
+      await attach();
+      return;
+    }
+    householdId = id;
+    await attach();
+  }
+
   @override
-  Future<String> createHousehold() async {
+  Future<String> createHousehold() => createBudget('بيتنا');
+
+  /// A new budget, with the six default categories written to the household so
+  /// the other phone sees the same starting point.
+  Future<String> createBudget(String name) async {
     final uid = user!.uid;
     final doc = await _db.collection(kHouseholdCollection).add({
       'members': [uid],
-      'name': 'بيتنا',
+      'name': name,
       'createdAt': FieldValue.serverTimestamp(),
     });
+    final seed = BudgetData.seeded(monthKey(DateTime.now()));
+    for (final c in seed.categories) {
+      try {
+        await doc.collection('categories').doc(c.id).set(_catMap(c));
+      } catch (err) {
+        debugPrint('seed category failed: $err');
+      }
+    }
     householdId = doc.id;
     return doc.id;
+  }
+
+  Future<void> renameBudget(String id, String name) async {
+    try {
+      await _db.collection(kHouseholdCollection).doc(id).update({'name': name});
+    } catch (err) {
+      debugPrint('rename budget failed: $err');
+    }
+  }
+
+  /// Leaves a budget: it stops appearing for this account. Other budgets are
+  /// untouched, and anyone else still in it keeps it.
+  Future<void> leaveBudget(String id) async {
+    final uid = user?.uid;
+    if (uid == null) return;
+    try {
+      await _db.collection(kHouseholdCollection).doc(id).update({
+        'members': FieldValue.arrayRemove([uid]),
+      });
+    } catch (err) {
+      debugPrint('leave budget failed: $err');
+    }
+    if (householdId == id) {
+      _stopListening();
+      householdId = null;
+    }
   }
 
   /// Joins an existing household with the code the other person shares.
@@ -136,6 +202,7 @@ class Sync implements Session {
   Future<void> attach() async {
     if (householdId == null) return;
     _stopListening();
+    await store.ensureBudget(householdId!);
     final data = store.data;
 
     // The household decides when a period starts. Adopt it before pulling the
@@ -206,6 +273,12 @@ class Sync implements Session {
     store.notifyExternalChange();
     await _pushLocalOnly();
     _listen();
+    try {
+      final list = await fetchBudgets();
+      if (list.isNotEmpty) store.setBudgetList(list);
+    } catch (err) {
+      debugPrint('budget list refresh failed: $err');
+    }
   }
 
   /// Anything that exists on this phone but not in the cloud yet goes up.
