@@ -160,14 +160,26 @@ class Sync implements Session {
     }
   }
 
-  /// Joins an existing household with the code the other person shares.
+  /// Joins an existing budget with the code the other person shares.
+  ///
+  /// The rules only accept a membership write that adds exactly one person, so
+  /// joining a budget this account is already in changes nothing and is
+  /// refused. That case is not an error: it is confirmed by reading the budget.
   @override
   Future<void> joinHousehold(String code) async {
-    final ref = _db.collection(kHouseholdCollection).doc(code.trim());
-    await ref.update({
-      'members': FieldValue.arrayUnion([user!.uid]),
-    });
-    householdId = code.trim();
+    final id = code.trim();
+    final ref = _db.collection(kHouseholdCollection).doc(id);
+    final uid = user!.uid;
+    try {
+      await ref.update({
+        'members': FieldValue.arrayUnion([uid]),
+      });
+    } catch (err) {
+      final snap = await ref.get();
+      final members = (snap.data()?['members'] as List?) ?? const [];
+      if (!members.contains(uid)) rethrow;
+    }
+    householdId = id;
   }
 
   @override

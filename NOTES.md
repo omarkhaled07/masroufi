@@ -2,6 +2,24 @@
 
 Recorded as of the first shared-budget build.
 
+## Several budgets (added Dec 16)
+
+- An account can hold several budgets. Each one is its own household document
+  tree, so it has its own members, categories, salary, expenses, sub-items and
+  period start day. Nothing is shared between them.
+- The open budget is per device: two phones on one account can look at different
+  budgets. The set of budgets is the same on both.
+- A new budget starts empty with the six default categories, which are written to
+  the household so the second phone sees them.
+- Deleting a budget removes this account from it. Its data stays on the phone
+  only until it is removed, and anyone else still in that budget keeps it. The
+  rules do not allow deleting a household document, so the document stays in
+  Firestore with an empty member list.
+- The widget shows the budget that is open in the app, with the budget's name on
+  its period line.
+- The single-budget file from the older builds is kept as-is and adopted by the
+  household it belongs to on the first attach, so upgrading loses nothing.
+
 ## Budget periods (added Dec 15)
 
 - A period starts on a day he picks in Settings (1..28; 29-31 are clamped to 28
