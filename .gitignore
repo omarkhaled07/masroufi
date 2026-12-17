@@ -5,3 +5,5 @@ build/
 android/key.properties
 *.jks
 *.keystore
+.idea/
+*.iml
