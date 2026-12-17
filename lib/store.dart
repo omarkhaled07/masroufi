@@ -454,6 +454,17 @@ class Store extends ChangeNotifier {
     );
   }
 
+  /// Sets what he puts aside out of the salary for one period, and remembers it
+  /// as the standing amount for the periods after it. Zero clears it.
+  Future<void> setSaving(String monthKeyValue, double amount) async {
+    final month = _data!.monthFor(monthKeyValue);
+    month.saving = amount;
+    _data!.savingDefault = amount;
+    notifyListeners();
+    await _persist();
+    await sync?.pushSaving(monthKeyValue, amount);
+  }
+
   Future<void> setSalary(String monthKeyValue, double amount) async {
     _data!.monthFor(monthKeyValue).salary = amount;
     _data!.salaryDefault = amount;
@@ -511,6 +522,7 @@ class Store extends ChangeNotifier {
         s.periodLabel(view.key, periodStartDay),
       ].join(' · '),
       'totalLabel': s.t('remaining'),
+      'saving': '${s.t('saving')} ${formatAmount(view.saving)} ${s.currency()}',
       'total': '${formatAmount(view.remaining)} ${s.currency()}',
       'totalOver': view.remaining < 0 ? 1 : 0,
       'more': view.rows.length > 6 ? view.rows.length - 6 : 0,

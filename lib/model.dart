@@ -194,11 +194,19 @@ class Expense {
 }
 
 class MonthData {
-  MonthData({this.salary, List<Expense>? expenses, Map<String, List<Item>>? splits})
-    : expenses = expenses ?? <Expense>[],
-      splits = splits ?? <String, List<Item>>{};
+  MonthData({
+    this.salary,
+    this.saving,
+    List<Expense>? expenses,
+    Map<String, List<Item>>? splits,
+  }) : expenses = expenses ?? <Expense>[],
+       splits = splits ?? <String, List<Item>>{};
 
   double? salary;
+
+  /// What he put aside out of the salary this period. Null means "whatever the
+  /// standing amount is"; zero means he cleared it for this period.
+  double? saving;
   List<Expense> expenses;
 
   /// Category id -> the named lines it was split into this month.
@@ -206,6 +214,7 @@ class MonthData {
 
   Map<String, dynamic> toJson() => {
     'salary': salary,
+    'saving': saving,
     'expenses': expenses.map((e) => e.toJson()).toList(),
     'splits': splits.map((k, v) => MapEntry(k, v.map((i) => i.toJson()).toList())),
   };
@@ -220,6 +229,7 @@ class MonthData {
     });
     return MonthData(
       salary: (j['salary'] as num?)?.toDouble(),
+      saving: (j['saving'] as num?)?.toDouble(),
       expenses: ((j['expenses'] as List?) ?? const [])
           .map((e) => Expense.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -233,6 +243,7 @@ class BudgetData {
     this.version = 1,
     required this.startMonth,
     this.salaryDefault = 0,
+    this.savingDefault = 0,
     this.periodStartDay = 1,
     List<Category>? categories,
     Map<String, MonthData>? months,
@@ -242,6 +253,10 @@ class BudgetData {
   int version;
   String startMonth;
   double salaryDefault;
+
+  /// The standing amount he puts aside every period, until he changes it.
+  /// This money is never part of the categories and never carried by them.
+  double savingDefault;
 
   /// The day of the month a budget period starts on. 1 is the calendar month,
   /// which is what the app did before he could pick a day.
@@ -265,6 +280,7 @@ class BudgetData {
     'version': version,
     'startMonth': startMonth,
     'salaryDefault': salaryDefault,
+    'savingDefault': savingDefault,
     'periodStartDay': periodStartDay,
     'categories': categories.map((c) => c.toJson()).toList(),
     'months': months.map((k, v) => MapEntry(k, v.toJson())),
@@ -280,6 +296,7 @@ class BudgetData {
       version: j['version'] as int? ?? 1,
       startMonth: j['startMonth'] as String? ?? monthKey(DateTime.now()),
       salaryDefault: (j['salaryDefault'] as num?)?.toDouble() ?? 0,
+      savingDefault: (j['savingDefault'] as num?)?.toDouble() ?? 0,
       periodStartDay: clampStartDay(
         (j['periodStartDay'] as num?)?.toInt() ?? 1,
       ),
@@ -316,6 +333,41 @@ class BudgetData {
       }
     });
     return best ?? salaryDefault;
+  }
+
+  /// What he puts aside for [key]: the amount set on that period if he set one,
+  /// otherwise the most recent amount set on or before it, otherwise the
+  /// standing amount.
+  double savingFor(String key) {
+    final m = months[key];
+    if (m != null && m.saving != null) return m.saving!;
+    double? best;
+    String? bestKey;
+    months.forEach((k, v) {
+      if (v.saving == null) return;
+      if (k.compareTo(key) > 0) return;
+      if (bestKey == null || k.compareTo(bestKey!) > 0) {
+        bestKey = k;
+        best = v.saving;
+      }
+    });
+    return best ?? savingDefault;
+  }
+
+  /// Everything he has set aside from the first period up to [key], including
+  /// it. Derived, never stored, so changing an amount later never rewrites the
+  /// past.
+  double savingTotalFor(String key) {
+    if (startMonth.compareTo(key) > 0) return 0;
+    var total = 0.0;
+    var cursor = startMonth;
+    var steps = 0;
+    while (cursor.compareTo(key) <= 0 && steps < 600) {
+      total += savingFor(cursor);
+      cursor = shiftMonth(cursor, 1);
+      steps++;
+    }
+    return total;
   }
 
   /// Re-buckets the whole budget when the period start day changes: every
@@ -431,6 +483,8 @@ class MonthView {
   MonthView({
     required this.key,
     required this.salary,
+    required this.saving,
+    required this.savingTotal,
     required this.rows,
     required this.expenses,
     required this.isFirstMonth,
@@ -438,6 +492,13 @@ class MonthView {
 
   final String key;
   final double salary;
+
+  /// What he put away this period. Recorded, never subtracted from anything.
+  final double saving;
+
+  /// Everything set aside so far, up to and including this period.
+  final double savingTotal;
+
   final List<CategoryRow> rows;
   final List<Expense> expenses;
   final bool isFirstMonth;
@@ -449,7 +510,8 @@ class MonthView {
 
   double get remaining => rows.fold(0.0, (sum, r) => sum + r.remaining);
 
-  /// What is left of the salary once the category budgets are set aside.
+  /// What is left of the salary once the category budgets are set aside. The
+  /// set-aside never enters this: it is tracked on its own.
   double get unallocated => salary - allocated;
 }
 
@@ -464,6 +526,8 @@ MonthView computeMonth(BudgetData data, String key) {
     return MonthView(
       key: key,
       salary: data.salaryFor(key),
+      saving: data.savingFor(key),
+      savingTotal: data.savingTotalFor(key),
       rows: const [],
       expenses: const [],
       isFirstMonth: true,
@@ -528,6 +592,8 @@ MonthView computeMonth(BudgetData data, String key) {
   return MonthView(
     key: key,
     salary: data.salaryFor(key),
+    saving: data.savingFor(key),
+    savingTotal: data.savingTotalFor(key),
     rows: rows,
     expenses: monthExpenses,
     isFirstMonth: cursor == data.startMonth,

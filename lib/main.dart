@@ -314,6 +314,12 @@ class _BudgetHomeState extends State<BudgetHome> {
             onNext: () => _changeMonth(1),
             onSalaryTap: () => _editSalary(context, s),
           ),
+          const SizedBox(height: 10),
+          _SavingCard(
+            view: view,
+            s: s,
+            onTap: () => _editSaving(context, s),
+          ),
           const SizedBox(height: 16),
           if (view.rows.isEmpty)
             Padding(
@@ -594,6 +600,61 @@ class _BudgetHomeState extends State<BudgetHome> {
     _syncWidget();
   }
 
+  Future<void> _editSaving(BuildContext context, S s) async {
+    final view = _store.viewFor(_month);
+    final controller = TextEditingController(
+      text: formatAmount(view.saving),
+    );
+    final result = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.t('savingThisMonth')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(s.t('savingHint')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              ],
+              decoration: InputDecoration(
+                labelText: s.t('savingAmount'),
+                suffixText: s.currency(),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, -1.0),
+            child: Text(s.t('clear')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.t('cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              double.tryParse(controller.text.replaceAll(',', '')) ?? 0,
+            ),
+            child: Text(s.t('save')),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    await _store.setSaving(_month, result < 0 ? 0 : result);
+    _syncWidget();
+  }
+
   Future<void> _editSalary(BuildContext context, S s) async {
     final controller = TextEditingController(
       text: formatAmount(_store.data.salaryFor(_month)),
@@ -630,6 +691,74 @@ class _BudgetHomeState extends State<BudgetHome> {
       await _store.setSalary(_month, value);
       _syncWidget();
     }
+  }
+}
+
+/// The money he sets aside out of the salary. It sits apart from the month's
+/// spending on purpose: it is not a category and it never joins the carry-over.
+class _SavingCard extends StatelessWidget {
+  const _SavingCard({required this.view, required this.s, required this.onTap});
+
+  final MonthView view;
+  final S s;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final empty = view.saving <= 0 && view.savingTotal <= 0;
+    return Card(
+      color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            children: [
+              Icon(
+                Icons.savings_outlined,
+                size: 20,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      empty ? s.t('savingEmpty') : s.t('savingTotal'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).hintColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${formatAmount(view.savingTotal)} ${s.currency()}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '${s.t('savingThisMonth')}: '
+                '${formatAmount(view.saving)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.edit_outlined, size: 16, color: scheme.primary),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

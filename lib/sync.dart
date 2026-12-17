@@ -223,6 +223,11 @@ class Sync implements Session {
       final house = await _house.get();
       final remoteDay = (house.data()?['periodStartDay'] as num?)?.toInt();
       if (remoteDay != null) await store.adoptPeriodStartDay(remoteDay);
+      final remoteSaving = (house.data()?['savingDefault'] as num?)?.toDouble();
+      if (remoteSaving != null && remoteSaving != data.savingDefault) {
+        data.savingDefault = remoteSaving;
+        store.notifyExternalChange();
+      }
     } catch (err) {
       debugPrint('period start day read failed: $err');
     }
@@ -257,6 +262,8 @@ class Sync implements Session {
       final monthData = data.monthFor(m.id);
       final salary = (m.data()['salary'] as num?)?.toDouble();
       if (salary != null) monthData.salary = salary;
+      final saving = (m.data()['saving'] as num?)?.toDouble();
+      if (saving != null) monthData.saving = saving;
       final splitDocs = await m.reference.collection('splits').get();
       for (final sp in splitDocs.docs) {
         final raw = (sp.data()['items'] as List?) ?? const [];
@@ -458,6 +465,19 @@ class Sync implements Session {
       }
     } catch (err) {
       debugPrint('push split failed: $err');
+    }
+  }
+
+  /// What he sets aside out of the salary for one period.
+  Future<void> pushSaving(String month, double amount) async {
+    if (!isLinked) return;
+    try {
+      await _house.collection('months').doc(month).set({
+        'saving': amount,
+      }, SetOptions(merge: true));
+      await _house.set({'savingDefault': amount}, SetOptions(merge: true));
+    } catch (err) {
+      debugPrint('push saving failed: $err');
     }
   }
 

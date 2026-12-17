@@ -108,6 +108,16 @@ const Map<String, List<String>> _t = {
   ],
   'periodNow': ['الشهر الحالي', 'This period'],
   'budgets': ['الميزانيات', 'Budgets'],
+  'saving': ['محوش', 'Set aside'],
+  'savingThisMonth': ['محوش الشهر', 'Set aside this period'],
+  'savingTotal': ['إجمالي المحوش', 'Set aside so far'],
+  'savingHint': [
+    'مبلغ بتحوشه كل شهر، منفصل عن ميزانية الشهر. مش بيتخصم من المرتب ومش داخل في البنود ولا في الترحيل.',
+    'An amount you put away each month, separate from the period budget. It is not taken off the salary, and it is not part of the categories or the carry-over.',
+  ],
+  'savingEmpty': ['مفيش مبلغ محوش', 'Nothing set aside yet'],
+  'clear': ['مسح', 'Clear'],
+  'savingAmount': ['المبلغ المحوش', 'Amount set aside'],
   'language': ['اللغة', 'Language'],
   'langSystem': ['حسب التليفون', 'Follow the phone'],
   'languageHint': [
