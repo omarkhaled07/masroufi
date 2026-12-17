@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/services.dart';
@@ -6,6 +7,11 @@ import 'package:flutter/services.dart';
 import 'model.dart';
 import 'strings.dart';
 import 'sync.dart';
+
+/// Which language the app shows: 'system', 'ar' or 'en'. Lives outside the
+/// budget data because it is a per-phone display choice, not something he
+/// shares with anyone.
+final ValueNotifier<String> languageMode = ValueNotifier<String>('system');
 
 /// Owns the budget document. Everything is held in memory and written to a
 /// single JSON file through the platform channel, so the app never needs a
@@ -163,6 +169,10 @@ class Store extends ChangeNotifier {
         _names.putIfAbsent(id, () => '');
       }
     });
+    final lang = j['lang'] as String?;
+    if (lang == 'ar' || lang == 'en' || lang == 'system') {
+      languageMode.value = lang!;
+    }
     final sel = j['selected'] as String?;
     _selected = (sel != null && _budgets.containsKey(sel))
         ? sel
@@ -184,6 +194,7 @@ class Store extends ChangeNotifier {
 
   Map<String, dynamic> _toJson() => {
     'version': 2,
+    'lang': languageMode.value,
     'selected': _selected,
     'order': _order,
     'names': _names,
@@ -331,6 +342,28 @@ class Store extends ChangeNotifier {
 
   /// Persists without touching the network, for the sync layer.
   Future<void> save() => _persist();
+
+  /// True when the app is showing Arabic right now.
+  bool get isArabicUi {
+    final mode = languageMode.value;
+    if (mode == 'ar') return true;
+    if (mode == 'en') return false;
+    return PlatformDispatcher.instance.locale.languageCode != 'en';
+  }
+
+  /// What a new budget is called in the language on screen.
+  String get defaultBudgetName => defaultBudgetNameFor(
+    mode: languageMode.value,
+    phoneIsEnglish: PlatformDispatcher.instance.locale.languageCode == 'en',
+  );
+
+  /// Changes the app's language for this phone only.
+  Future<void> setLanguage(String mode) async {
+    if (mode != 'ar' && mode != 'en' && mode != 'system') return;
+    languageMode.value = mode;
+    notifyListeners();
+    await _persist();
+  }
 
   /// Changes the period start day: re-buckets this phone, then moves the same
   /// things in the household so both phones count the same days.

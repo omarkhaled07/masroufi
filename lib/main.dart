@@ -25,24 +25,31 @@ class MasroufiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Masroufi',
-      debugShowCheckedModeBanner: false,
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      localeResolutionCallback: (locale, supported) {
-        // Lets a browser preview force a language with ?lang=en.
-        final forced = Uri.base.queryParameters['lang'];
-        if (forced == 'en' || forced == 'ar') return Locale(forced!);
-        if (locale?.languageCode == 'en') return const Locale('en');
-        return const Locale('ar');
-      },
-      theme: ledger.theme(),
-      home: const Root(),
+    // Rebuilds the whole app the moment the language choice changes, so the
+    // switch in Settings takes effect without a restart.
+    return ValueListenableBuilder<String>(
+      valueListenable: languageMode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'Masroufi',
+        debugShowCheckedModeBanner: false,
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localeResolutionCallback: (locale, supported) {
+          // Lets a browser preview force a language with ?lang=en.
+          final forced = Uri.base.queryParameters['lang'];
+          if (forced == 'en' || forced == 'ar') return Locale(forced!);
+          // His own choice wins over the phone.
+          if (mode == 'ar' || mode == 'en') return Locale(mode);
+          if (locale?.languageCode == 'en') return const Locale('en');
+          return const Locale('ar');
+        },
+        theme: ledger.theme(),
+        home: const Root(),
+      ),
     );
   }
 }
@@ -489,7 +496,10 @@ class _BudgetHomeState extends State<BudgetHome> {
   }
 
   Future<void> _newBudget() async {
-    final name = await _askName(S.of(context).t('newBudget'));
+    final name = await _askName(
+      S.of(context).t('newBudget'),
+      initial: _store.defaultBudgetName,
+    );
     if (name == null) return;
     await _store.createBudget(name);
     if (!mounted) return;
@@ -509,7 +519,7 @@ class _BudgetHomeState extends State<BudgetHome> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('${s.t('deleteBudget')}؟'),
+        title: Text(s.t('deleteBudget')),
         content: Text(s.t('deleteBudgetBody')),
         actions: [
           TextButton(
@@ -1319,6 +1329,12 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  Future<void> _setLanguage(String? mode) async {
+    if (mode == null) return;
+    await widget.store.setLanguage(mode);
+    if (mounted) setState(() {});
+  }
+
   late final TextEditingController _salary = TextEditingController(
     text: formatAmount(widget.store.data.salaryFor(widget.month)),
   );
@@ -1337,6 +1353,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            color: Theme.of(context).cardColor,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.t('language'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  RadioListTile<String>(
+                    value: 'ar',
+                    groupValue: languageMode.value,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('العربية'),
+                    onChanged: (v) => _setLanguage(v),
+                  ),
+                  RadioListTile<String>(
+                    value: 'en',
+                    groupValue: languageMode.value,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('English'),
+                    onChanged: (v) => _setLanguage(v),
+                  ),
+                  RadioListTile<String>(
+                    value: 'system',
+                    groupValue: languageMode.value,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(s.t('langSystem')),
+                    onChanged: (v) => _setLanguage(v),
+                  ),
+                  Text(
+                    s.t('languageHint'),
+                    style: TextStyle(
+                      color: Theme.of(context).hintColor,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           if (widget.store.householdCode != null) ...[
             HouseholdCodeCard(
               code: widget.store.householdCode!,

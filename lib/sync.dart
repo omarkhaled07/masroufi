@@ -111,7 +111,7 @@ class Sync implements Session {
   }
 
   @override
-  Future<String> createHousehold() => createBudget('بيتنا');
+  Future<String> createHousehold() => createBudget(store.defaultBudgetName);
 
   /// A new budget, with the six default categories written to the household so
   /// the other phone sees the same starting point.

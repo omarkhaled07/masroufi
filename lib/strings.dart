@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/widgets.dart';
 
 import 'model.dart';
@@ -106,6 +108,12 @@ const Map<String, List<String>> _t = {
   ],
   'periodNow': ['الشهر الحالي', 'This period'],
   'budgets': ['الميزانيات', 'Budgets'],
+  'language': ['اللغة', 'Language'],
+  'langSystem': ['حسب التليفون', 'Follow the phone'],
+  'languageHint': [
+    'بيتطبق على التطبيق على التليفون ده بس، ومش بيغير أي بيانات.',
+    'Applies to this phone only. It does not change any of your data.',
+  ],
   'newBudget': ['ميزانية جديدة', 'New budget'],
   'budgetName': ['اسم الميزانية', 'Budget name'],
   'renameBudget': ['تغيير الاسم', 'Rename'],
@@ -198,4 +206,12 @@ class S {
   }
 
   String currency() => isArabic ? 'ج.م' : 'EGP';
+}
+
+/// The name a brand new budget gets. His own budgets are never renamed: this
+/// only decides what a fresh one is called, in whatever language the app is
+/// showing at the time.
+String defaultBudgetNameFor({required String mode, required bool phoneIsEnglish}) {
+  final arabic = mode == 'ar' || (mode != 'en' && !phoneIsEnglish);
+  return arabic ? 'بيتنا' : 'Home';
 }
