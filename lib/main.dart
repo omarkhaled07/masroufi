@@ -21,7 +21,10 @@ Future<void> main() async {
 }
 
 class MasroufiApp extends StatelessWidget {
-  const MasroufiApp({super.key});
+  const MasroufiApp({super.key, this.home});
+
+  /// Test seam: lets the language switch be checked without Firebase.
+  final Widget? home;
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +41,21 @@ class MasroufiApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('ar'), Locale('en')],
+        // A picked language is passed as an explicit locale. Changing only the
+        // resolution callback below does not make Flutter resolve the locale
+        // again, which is why the switch used to do nothing.
+        locale: (mode == 'ar' || mode == 'en') ? Locale(mode) : null,
         localeResolutionCallback: (locale, supported) {
           // Lets a browser preview force a language with ?lang=en.
           final forced = Uri.base.queryParameters['lang'];
           if (forced == 'en' || forced == 'ar') return Locale(forced!);
-          // His own choice wins over the phone.
-          if (mode == 'ar' || mode == 'en') return Locale(mode);
+          // Following the phone: English phones get English, everything else
+          // gets Arabic, which is what the app has always done.
           if (locale?.languageCode == 'en') return const Locale('en');
           return const Locale('ar');
         },
         theme: ledger.theme(),
-        home: const Root(),
+        home: home ?? const Root(),
       ),
     );
   }
