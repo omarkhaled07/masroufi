@@ -1,7 +1,7 @@
 # Masroufi (مصروفي)
 
-A small household budget app for Android, written in Egyptian Arabic with an
-English mirror. Built for one household that runs its money on a "دفتر" ledger:
+A small household budget app for Android. The interface is in Egyptian Arabic,
+with an English mirror. Built for one household that runs its money on a "دفتر" ledger:
 categories with a monthly amount, what is actually spent, what is left, and what
 carries into the next period.
 
